@@ -1992,6 +1992,7 @@ export default {
   "Set for your graphics card.": "مضبوط على بطاقة الرسومات لديك.",
   "Smoother motion, with slightly more input lag.": "حركة أكثر سلاسة مع زيادة طفيفة في تأخر الإدخال.",
   "Too heavy for this card.": "ثقيل جدًا على هذه البطاقة.",
+  "Left on Auto, the game can stay at 30 FPS.": "عند تركه على تلقائي، قد تبقى اللعبة عند 30 إطارًا في الثانية.",
   "Suits your card and its {0} GB of VRAM.": "يناسب بطاقتك وذاكرتها VRAM بسعة {0} غيغابايت.",
   "Follows your {0} screen.": "يتبع شاشتك {0}.",
   "Follows your screen.": "يتبع شاشتك.",

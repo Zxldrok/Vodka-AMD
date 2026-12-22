@@ -2234,6 +2234,7 @@ export default {
   "Set for your graphics card.": "Подобрано для вашей видеокарты.",
   "Smoother motion, with slightly more input lag.": "Более плавное движение, но чуть выше задержка ввода.",
   "Too heavy for this card.": "Слишком тяжело для этой карты.",
+  "Left on Auto, the game can stay at 30 FPS.": "В режиме «Авто» игра может остаться на 30 FPS.",
   "Suits your card and its {0} GB of VRAM.": "Подходит вашей карте с {0} ГБ видеопамяти.",
   "Follows your {0} screen.": "Соответствует вашему экрану {0}.",
   "Follows your screen.": "Соответствует вашему экрану.",

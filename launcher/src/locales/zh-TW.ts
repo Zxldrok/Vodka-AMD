@@ -2221,6 +2221,7 @@ export default {
   "Set for your graphics card.": "配合你的顯示卡。",
   "Smoother motion, with slightly more input lag.": "畫面更流暢，輸入延遲略為增加。",
   "Too heavy for this card.": "對這張顯示卡來說負擔過重。",
+  "Left on Auto, the game can stay at 30 FPS.": "保持自動時，遊戲可能停留在 30 FPS。",
   "Suits your card and its {0} GB of VRAM.": "適合你的顯示卡及其 {0} GB 顯示記憶體。",
   "Follows your {0} screen.": "跟隨你的 {0} 螢幕。",
   "Follows your screen.": "跟隨你的螢幕。",

@@ -1992,6 +1992,7 @@ export default {
   "Set for your graphics card.": "Ekran kartınıza göre ayarlandı.",
   "Smoother motion, with slightly more input lag.": "Daha akıcı hareket, biraz daha fazla giriş gecikmesi.",
   "Too heavy for this card.": "Bu kart için çok ağır.",
+  "Left on Auto, the game can stay at 30 FPS.": "Otomatik ayarda oyun 30 FPS’te kalabilir.",
   "Suits your card and its {0} GB of VRAM.": "Kartınıza ve {0} GB VRAM'ine uygundur.",
   "Follows your {0} screen.": "{0} ekranınıza uyar.",
   "Follows your screen.": "Ekranınıza uyar.",

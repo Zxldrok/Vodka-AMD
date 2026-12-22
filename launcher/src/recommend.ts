@@ -57,6 +57,8 @@ export function recommend(hw: Hardware, config: Config, values: Values): Advice[
     traffic_density: crowd,
     frame_generator: 'fsr',
     frame_generation: power ? '2x' : 'default',
+    // Left on Auto the game can hold 30 FPS. A higher cap already chosen stays.
+    frame_rate: values.frame_rate === '120' ? '120' : '60',
   }
   const fits = () => evaluateConfigFit(hw, { ...config, launch: { ...config.launch, console, resolution: 'default' } },
     { ...values, ...settings }).verdict === 'fits'
@@ -83,6 +85,7 @@ export function recommend(hw: Hardware, config: Config, values: Values): Advice[
     frame_generator: ['Made for Radeon cards.'],
     frame_generation: settings.frame_generation === '2x'
       ? ['Smoother motion, with slightly more input lag.'] : ['Too heavy for this card.'],
+    frame_rate: ['Left on Auto, the game can stay at 30 FPS.'],
   }
   const screen = hw.displayWidth && hw.displayHeight ? `${hw.displayWidth}×${hw.displayHeight}` : ''
   return [

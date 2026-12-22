@@ -1992,6 +1992,7 @@ export default {
   "Set for your graphics card.": "Passend zu deiner Grafikkarte.",
   "Smoother motion, with slightly more input lag.": "Flüssigere Bewegungen mit etwas mehr Eingabeverzögerung.",
   "Too heavy for this card.": "Zu anspruchsvoll für diese Karte.",
+  "Left on Auto, the game can stay at 30 FPS.": "Bei „Auto“ kann das Spiel bei 30 FPS bleiben.",
   "Suits your card and its {0} GB of VRAM.": "Passt zu deiner Karte und ihren {0} GB VRAM.",
   "Follows your {0} screen.": "Richtet sich nach deinem Bildschirm mit {0}.",
   "Follows your screen.": "Richtet sich nach deinem Bildschirm.",

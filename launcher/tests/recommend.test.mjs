@@ -82,6 +82,13 @@ test('every proposed value exists in the game settings', () => {
   }
 })
 
+test('the game is never left on its 30 FPS default, and a 120 FPS choice stays', () => {
+  const hw = pc('AMD Radeon RX 6500 XT', 4)
+  assert.equal(advice(hw).frame_rate, '60')
+  assert.equal(recommend(hw, config, { frame_rate: '120' }).find(item => item.key === 'frame_rate').value, '120')
+  assert.notEqual(effectiveValue('frame_rate', 'default', 'series-s'), '60')
+})
+
 test('defaults are compared by what they do', () => {
   assert.equal(effectiveValue('upscaler', 'default', 'series-x'), effectiveValue('upscaler', 'fsr', 'series-x'))
   assert.notEqual(effectiveValue('upscaler', 'off', 'series-x'), 'fsr')

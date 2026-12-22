@@ -2181,6 +2181,7 @@ export default {
   "Set for your graphics card.": "适配你的显卡。",
   "Smoother motion, with slightly more input lag.": "画面更流畅，输入延迟略有增加。",
   "Too heavy for this card.": "对这张显卡来说负担过重。",
+  "Left on Auto, the game can stay at 30 FPS.": "保持自动时，游戏可能停留在 30 FPS。",
   "Suits your card and its {0} GB of VRAM.": "适合你的显卡及其 {0} GB 显存。",
   "Follows your {0} screen.": "跟随你的 {0} 屏幕。",
   "Follows your screen.": "跟随你的屏幕。",

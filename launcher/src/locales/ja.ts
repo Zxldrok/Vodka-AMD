@@ -2148,6 +2148,7 @@ export default {
   "Set for your graphics card.": "お使いのグラフィックカードに合わせています。",
   "Smoother motion, with slightly more input lag.": "動きが滑らかになりますが、入力遅延が少し増えます。",
   "Too heavy for this card.": "このカードには負荷が高すぎます。",
+  "Left on Auto, the game can stay at 30 FPS.": "自動のままだと、ゲームが30 FPSに留まることがあります。",
   "Suits your card and its {0} GB of VRAM.": "お使いのカードと VRAM {0} GB に適しています。",
   "Follows your {0} screen.": "{0} の画面に合わせます。",
   "Follows your screen.": "画面に合わせます。",

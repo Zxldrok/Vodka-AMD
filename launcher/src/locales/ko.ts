@@ -2196,6 +2196,7 @@ export default {
   "Set for your graphics card.": "내 그래픽 카드에 맞췄습니다.",
   "Smoother motion, with slightly more input lag.": "움직임이 더 부드럽지만 입력 지연이 조금 늘어납니다.",
   "Too heavy for this card.": "이 카드에는 너무 무겁습니다.",
+  "Left on Auto, the game can stay at 30 FPS.": "자동으로 두면 게임이 30 FPS에 머물 수 있습니다.",
   "Suits your card and its {0} GB of VRAM.": "내 카드와 VRAM {0} GB에 적합합니다.",
   "Follows your {0} screen.": "{0} 화면에 맞춥니다.",
   "Follows your screen.": "화면에 맞춥니다.",
