@@ -231,6 +231,18 @@ pub unsafe fn audio_mix_unlock(blake3_hex: &str, base: usize) {
     }
 }
 
+/// Lets the title keep more sound ready for Windows (`LARP_AUDIO_BLOCKS`).
+/// Call before the title runs.
+pub fn audio_output(blake3_hex: &str, base: usize) {
+    let Some(spec) = larp_game::hooks::hooks(blake3_hex).and_then(|h| h.audio_output.as_ref()) else {
+        tracing::debug!("hook: none for this build (audio output)");
+        return;
+    };
+    // SAFETY: `spec` is looked up by this image's BLAKE3 hash and no title
+    // thread runs yet.
+    unsafe { larp_hle::audio_output::install(base, spec) };
+}
+
 #[repr(C)]
 struct FenceDesc {
     context: usize,

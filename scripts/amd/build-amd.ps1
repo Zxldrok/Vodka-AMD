@@ -52,13 +52,26 @@ if (-not $SansCompiler) {
         $env:VODKA_BUILD_ID = $empreinte
         $env:RUSTFLAGS = $null
         $env:CARGO_ENCODED_RUSTFLAGS = (@('-Ctarget-cpu=x86-64-v3') + $chemins) -join [char]31
+        # Le launcher se compile en meme temps, dans son propre processus et son propre dossier.
+        $tache = Start-Job -ArgumentList $launcher, ($chemins -join [char]31), (Join-Path $depot 'target\launcher') {
+            param($launcher, $options, $cible)
+            $env:CARGO_ENCODED_RUSTFLAGS = $options
+            $env:CARGO_TARGET_DIR = $cible
+            foreach ($etape in @(
+                    @{ Dossier = $launcher; Commande = { pnpm install --frozen-lockfile } },
+                    @{ Dossier = $launcher; Commande = { pnpm run build } },
+                    @{ Dossier = "$launcher\src-tauri"; Commande = { cargo build --release --locked } })) {
+                Set-Location $etape.Dossier
+                & $etape.Commande 2>&1 | ForEach-Object { "$_" }
+                if ($LASTEXITCODE -ne 0) { throw "Echec dans $($etape.Dossier) (code $LASTEXITCODE)." }
+            }
+        }
         Invoke-Etape $depot { cargo build --release --locked -p larp --target x86_64-pc-windows-msvc }
-        $env:CARGO_ENCODED_RUSTFLAGS = $chemins -join [char]31
-        $env:CARGO_TARGET_DIR = Join-Path $depot 'target\launcher'
-        Invoke-Etape $launcher { pnpm install --frozen-lockfile }
-        Invoke-Etape $launcher { pnpm run build }
-        Invoke-Etape (Join-Path $launcher 'src-tauri') { cargo build --release --locked }
-    } finally { $env:RUSTFLAGS, $env:CARGO_ENCODED_RUSTFLAGS, $env:CARGO_TARGET_DIR, $env:VODKA_BUILD_ID = $avant }
+        Receive-Job $tache -Wait -ErrorAction Stop
+        if ($tache.State -ne 'Completed') { throw 'Le launcher ne se compile pas.' }
+    } finally {
+        if ($tache) { Remove-Job $tache -Force }
+         $env:RUSTFLAGS, $env:CARGO_ENCODED_RUSTFLAGS, $env:CARGO_TARGET_DIR, $env:VODKA_BUILD_ID = $avant }
 }
 
 # Le pack officiel doit etre exactement celui que ce code attend.

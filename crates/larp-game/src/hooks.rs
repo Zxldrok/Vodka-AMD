@@ -1234,6 +1234,22 @@ pub struct SpatialAudioInit {
     pub force_stereo_rva: usize,
 }
 
+/// The title's audio output ring, between its mixer and Windows
+/// (`larp_hle::audio_output`). The spatial initializer stores the ring's depth
+/// in blocks of 256 samples, then sizes the allocation from it and fills all
+/// but one block with silence. Nothing else reads the depth.
+#[derive(Debug, Clone, Copy)]
+pub struct AudioOutput {
+    /// `mov dword ptr [rcx+0xE10], 4` in the initializer.
+    pub depth_store_rva: usize,
+    pub depth_store: &'static [u8],
+    /// `aud_spatial_pass(manager, *lost, wait_ms)`: waits for Windows to ask,
+    /// then hands out what it asks for if the ring holds more than that.
+    pub pass: Function,
+    /// The `u32` millisecond clock the pass stamps each time Windows asked.
+    pub served_at_rva: usize,
+}
+
 /// The hooks of one build.
 #[derive(Debug, Clone, Copy)]
 pub struct Hooks {
@@ -1325,6 +1341,7 @@ pub struct Hooks {
     pub spatial_audio_init: Option<SpatialAudioInit>,
     /// Send the mixer's zero-output branch through the stream manager's lock release.
     pub audio_mix_unlock: Option<Load>,
+    pub audio_output: Option<AudioOutput>,
     pub first_person: Option<FirstPerson>,
     /// From SAS CNF LARP LAUNCHER 1.4.2 (SASKOMANDO, GPL-3.0, 3c3ed03; via larpcity/larp #3362):
     /// the jump to where the title turns the last frame's camera towards
@@ -2101,6 +2118,17 @@ const HOOKS: &[Hooks] = &[Hooks {
         rva: 0x526_7747,
         old: &[0x0F, 0x84, 0xAE, 0x05, 0, 0],
         new: &[0x0F, 0x84, 0x32, 0x05, 0, 0],
+    }),
+    audio_output: Some(AudioOutput {
+        depth_store_rva: 0x1E7_F5BD,
+        depth_store: &[0xC7, 0x81, 0x10, 0x0E, 0, 0, 4, 0, 0, 0],
+        // push r15, r14, r13, r12, rsi, rdi, rbp, rbx.
+        pass: Function {
+            rva: 0x43A_E310,
+            entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53],
+            rip_relative: &[],
+        },
+        served_at_rva: 0x9AE_A538,
     }),
     first_person: Some(FirstPerson {
         // push r15, r14, rsi, rdi, rbx.

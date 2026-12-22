@@ -776,7 +776,8 @@ mod count {
 }
 
 /// `LARP_AUDIO_TIMING=1`: whether the title's mixer found a voice empty while
-/// it still had input to decode, which is heard, and how late the decoder ran.
+/// it still had input to decode (heard only if it is still empty at the next
+/// read), and how late the decoder ran.
 mod late {
     use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
     use std::time::Duration;
