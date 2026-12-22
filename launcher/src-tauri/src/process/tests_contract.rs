@@ -155,6 +155,10 @@ fn configured_play_and_balanced_have_distinct_environment_contracts() {
         allow_tearing: false,
         vsync: true,
         async_compute: false,
+        memory_saver: true,
+        smart_textures: true,
+        direct_vram: true,
+        dedicated_audio: true,
         weather_fix: true,
         rain_fix: false,
         gpu_crash_diagnostics: true,
@@ -227,7 +231,13 @@ fn configured_play_and_balanced_have_distinct_environment_contracts() {
     assert!(!root.join(MFG_UI_INI).exists());
 
     expected.extend([
+        ("LARP_ALIAS_SHARE", "1"),
         ("LARP_ASYNC_COMPUTE", "0"),
+        ("LARP_AUDIO_CORES", "primary"),
+        ("LARP_HEAP_DIRECT", "1"),
+        ("LARP_MEMORY_SAVER", "1"),
+        ("LARP_SMART_TRIM", "1"),
+        ("LARP_VIEW_RESIDENCY", "1"),
         ("LARP_DLSS_PRESET", "K"),
         ("LARP_DSTORAGE_CACHE_GB", "0"),
         ("LARP_DS_HAPTICS", "0"),
@@ -490,6 +500,7 @@ const MANAGED: &str = "
     STREAMLINE_DIR MNK_BINDINGS OVERLAY_THEME XESS_FG MFG_UNLOCKER DLSS_PRESET
     DLSS_INT8 DLSS_INT8_DIR DLSS_INT8_FG OWNED RT SUBRENDER_WORKERS LAZY_PIPELINES PERF_OVERLAY
     HIDE_PIPELINE_BANNER GAME_LANGUAGE ULTRAWIDE MODS_DIR NO_LETTERBOX NO_TEARING VSYNC ASYNC_COMPUTE
+    ALIAS_SHARE MEMORY_SAVER SMART_TRIM VIEW_RESIDENCY HEAP_DIRECT AUDIO_CORES
     WEATHER_FIX RAIN_FIX DS_TRIGGERS DS_HAPTICS DS_TRIGGER_STRENGTH DS_LIGHTBAR MIP_BIAS
     SECONDARY_MIP_BIAS ANISO_16 FULL_REFLECTIONS
     KEPT_MIPS_MB DSTORAGE_CACHE_GB RESOLUTION DISPLAY_MODE HDR HDR_PAPER_WHITE FRAME_RATE FRAME_PACING UPSCALER

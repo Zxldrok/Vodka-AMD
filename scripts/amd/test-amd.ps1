@@ -19,8 +19,10 @@ param(
     # officiel : exe installe. temoin : cet exe, optimisations de shaders eteintes.
     # amd : reglages AMD par defaut. memoire : amd + tas graphique ecrit en VRAM.
     # memoire-max : memoire + objets ecrits en VRAM.
+    # economie : amd + memoire partagee et RAM liberee plus tot.
+    # textures : amd + textures invisibles liberees d'abord.
     [Parameter(ParameterSetName = 'Lancer', Mandatory)]
-    [ValidateSet('officiel', 'temoin', 'amd', 'memoire', 'memoire-max')]
+    [ValidateSet('officiel', 'temoin', 'amd', 'memoire', 'memoire-max', 'economie', 'textures')]
     [string]$Variante,
     [Parameter(ParameterSetName = 'Lancer')][switch]$Chauffe,
     [Parameter(ParameterSetName = 'Lancer')][switch]$Diagnostic,
@@ -141,6 +143,8 @@ if (-not $config.launch.asyncCompute) { $variables.LARP_ASYNC_COMPUTE = '0' }
 if ($Diagnostic) { $variables.LARP_D3D12_DRED = '1' }
 switch ($Variante) {
     'temoin' { $variables.LARP_LOOP_EXIT = '0'; $variables.LARP_UNIFORM_FIRST_LANE = '0' }
+    'economie' { $variables.LARP_ALIAS_SHARE = '1'; $variables.LARP_MEMORY_SAVER = '1' }
+    'textures' { $variables.LARP_SMART_TRIM = '1'; $variables.LARP_VIEW_RESIDENCY = '1' }
     'memoire' { $variables.LARP_HEAP_DIRECT = '1' }
     'memoire-max' { $variables.LARP_HEAP_DIRECT = '1'; $variables.LARP_OBJECT_DIRECT = '1' }
 }

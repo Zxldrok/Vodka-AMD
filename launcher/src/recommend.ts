@@ -7,11 +7,20 @@ export type Advice = { key: string; launch?: true; value: string; reason: [strin
 
 const gb = 2 ** 30
 
+// Radeon 680M, 780M, 890M, 8060S... or a plain "Radeon(TM) Graphics".
+const integrated = /\bRadeon(?:\(TM\))?\s+(?:(\d{3,4})[MS]\b|(?:Vega\s+\d+\s+)?Graphics\b)/i
+const workstation = /\bPRO\s+[WVR]([6-9])(\d{3})/i
+
 /**
  * Rough strength of a card, 0 (entry) to 3 (high end), from its name alone.
- * Names outside the RX 6000 to RX 9000 families fall back to their VRAM.
+ * Names outside the Radeon families from RX 6000 on fall back to their VRAM.
  */
 export function cardPower(hw: Hardware): number {
+  // The memory an integrated GPU reports is a BIOS choice, not a sign of speed.
+  const chip = integrated.exec(hw.gpu ?? '')
+  if (chip) return Number(chip[1] ?? 0) >= 8000 ? 1 : 0
+  const pro = workstation.exec(hw.gpu ?? '')
+  if (pro) return pro[1] === '9' || Number(pro[2]) >= 800 ? 3 : Number(pro[2]) >= 700 ? 2 : Number(pro[2]) >= 500 ? 1 : 0
   const match = /\bRX\s*([5-9])(\d{3})\s*(XTX|XT|GRE|M|S)?\b/i.exec(hw.gpu ?? '')
   const vram = (hw.vramBytes ?? 0) / gb
   if (!match) return vram >= 15 ? 2 : vram >= 7.5 ? 1 : 0
@@ -23,17 +32,19 @@ export function cardPower(hw: Hardware): number {
 }
 
 export function cardKnown(hw: Hardware): boolean {
-  return /\bRX\s*[5-9]\d{3}/i.test(hw.gpu ?? '')
+  const name = hw.gpu ?? ''
+  return /\bRX\s*[5-9]\d{3}/i.test(name) || integrated.test(name) || workstation.test(name)
 }
 
-// Output megapixels each strength handles at a comfortable quality.
+// Output megapixels each strength handles. Ray tracing keeps the GPU the limit,
+// so a card at its comfort already takes the performance mode.
 const comfort = [1, 2.1, 3.7, 8.3]
 const drawDistance = ['50%', '70%', '80%', '100%']
 
 function upscalerMode(power: number, output: string): string {
   const [w, h] = output.split('x').map(Number)
   const load = w * h / 1e6 / comfort[power]
-  return load > 3 ? 'ultra performance' : load > 1.5 ? 'performance' : load > 0.8 ? 'balanced' : 'quality'
+  return load > 3 ? 'ultra performance' : load > 0.8 ? 'performance' : load > 0.45 ? 'balanced' : 'quality'
 }
 
 /** Settings for the most speed on this PC. Nothing here is specific to one machine. */

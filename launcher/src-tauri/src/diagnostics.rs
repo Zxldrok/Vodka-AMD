@@ -407,6 +407,8 @@ fn launch_values(opt: &config::LaunchOptions) -> serde_json::Map<String, serde_j
         "console": opt.console, "resolution": opt.resolution, "rt": opt.rt,
         "dlssPreset": opt.dlss_preset, "dlssInt8": opt.dlss_int8,
         "useMfgUnlocker": opt.use_mfg_unlocker, "asyncCompute": opt.async_compute,
+        "memorySaver": opt.memory_saver, "smartTextures": opt.smart_textures,
+        "directVram": opt.direct_vram, "dedicatedAudio": opt.dedicated_audio,
         "disableNativeMods": opt.disable_native_mods, "prepareMode": opt.prepare_mode,
         "lazyPipelines": opt.lazy_pipelines, "gpuCrashDiagnostics": opt.gpu_crash_diagnostics,
         "vsync": opt.vsync, "allowTearing": opt.allow_tearing, "ultrawide": opt.ultrawide,

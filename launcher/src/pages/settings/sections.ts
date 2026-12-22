@@ -29,7 +29,7 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
   game: [
     ['General', ['gameLanguage', 'skipIntro']],
     ['Camera', ['first_person', 'first_person_fov']],
-    ['Fixes', ['weatherFix', 'rainFix', 'rain_fix']],
+    ['Fixes', ['weatherFix', 'rainFix', 'rain_fix', 'dedicatedAudio']],
     ['Owned content', ['ultimateEdition', 'viceCityPack']],
   ],
   launcher: [
@@ -40,7 +40,7 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
   advanced: [
     ['Rendering', ['scaling_mode', 'taa', 'motion_blur_scale', 'motion_blur_limit']],
     ['Performance', ['asyncCompute', 'subrenderWorkers', 'prepareMode', 'lazyPipelines', 'gpuCrashDiagnostics']],
-    ['Memory', ['cardBudget', 'streamBudget', 'keptMipsMb', 'mipBias', 'dstorageCacheGb']],
+    ['Memory', ['cardBudget', 'streamBudget', 'keptMipsMb', 'mipBias', 'dstorageCacheGb', 'memorySaver', 'smartTextures', 'directVram']],
     ['Presentation', ['allowTearing', 'sync_interval']],
     ['Overrides', ['experimental', 'shaderReplace']],
   ],

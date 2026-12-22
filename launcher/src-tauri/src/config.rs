@@ -107,6 +107,14 @@ pub struct LaunchOptions {
     pub allow_tearing: bool,
     pub vsync: bool,
     pub async_compute: bool,
+    /// `LARP_ALIAS_SHARE` and `LARP_MEMORY_SAVER`: less memory held on the card and in RAM.
+    pub memory_saver: bool,
+    /// `LARP_SMART_TRIM` and `LARP_VIEW_RESIDENCY`: unseen textures go first.
+    pub smart_textures: bool,
+    /// `LARP_HEAP_DIRECT`: the title's graphics heap written in place on the card.
+    pub direct_vram: bool,
+    /// `LARP_AUDIO_CORES=primary`: audio threads on physical cores of their own.
+    pub dedicated_audio: bool,
     pub weather_fix: bool,
     /// Restore missing rainfall during free roam.
     pub rain_fix: bool,
@@ -188,6 +196,10 @@ impl Default for LaunchOptions {
             allow_tearing: true,
             vsync: false,
             async_compute: true,
+            memory_saver: false,
+            smart_textures: false,
+            direct_vram: false,
+            dedicated_audio: false,
             weather_fix: false,
             rain_fix: true,
             gpu_crash_diagnostics: false,

@@ -315,6 +315,26 @@ export const settingCopy: Record<string, SettingCopy> = {
       'Runs some GPU work in parallel for a higher frame rate. Turn off if the graphics driver crashes.',
     impact: { GPU: 2 },
   },
+  memorySaver: {
+    label: 'Memory saver',
+    description:
+      'Shares GPU memory between resources and frees unused RAM sooner. Try it if memory runs low.',
+  },
+  smartTextures: {
+    label: 'Smart texture memory',
+    description:
+      'Frees textures you no longer see first and keeps the others ready. Aimed at Radeon RX 9000 cards.',
+  },
+  directVram: {
+    label: 'Direct VRAM writes',
+    description:
+      'The processor writes straight into graphics memory. Needs Resizable BAR. Can raise or lower FPS.',
+  },
+  dedicatedAudio: {
+    label: 'Dedicated audio cores',
+    description:
+      'Runs game audio on separate processor cores. Try this if the sound crackles.',
+  },
   subrenderWorkers: {
     label: 'Rendering threads',
     description: 'How many CPU threads prepare frames for the GPU.',

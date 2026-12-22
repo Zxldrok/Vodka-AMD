@@ -243,6 +243,30 @@ export const launchFields: LaunchFieldMeta[] = [
     control: 'toggle',
   },
   {
+    key: 'memorySaver',
+    label: 'Memory saver (Experimental)',
+    description: 'Shares GPU memory between resources and frees unused RAM sooner. Try it if memory runs low.',
+    control: 'toggle',
+  },
+  {
+    key: 'smartTextures',
+    label: 'Smart texture memory (Experimental)',
+    description: 'Frees textures you no longer see first and keeps the others ready. Aimed at Radeon RX 9000 cards.',
+    control: 'toggle',
+  },
+  {
+    key: 'directVram',
+    label: 'Direct VRAM writes (Experimental)',
+    description: 'The processor writes straight into graphics memory. Needs Resizable BAR. Can raise or lower FPS.',
+    control: 'toggle',
+  },
+  {
+    key: 'dedicatedAudio',
+    label: 'Dedicated audio cores (Experimental)',
+    description: 'Runs game audio on separate processor cores. Try this if the sound crackles.',
+    control: 'toggle',
+  },
+  {
     key: 'prepareMode',
     label: 'Shader preparation',
     description: 'Full prevents stutter best. Balanced is quicker. Fast skips ahead with more stutter.',
@@ -567,7 +591,7 @@ export const upscalingTabFields: string[] = [
 ]
 
 /** Game & everyday paths tab (launch preference + core user directories). */
-export const gameTabLaunchFields: string[] = ['gameLanguage', 'autoMinimize', 'skipIntro', 'weatherFix', 'rainFix']
+export const gameTabLaunchFields: string[] = ['gameLanguage', 'autoMinimize', 'skipIntro', 'weatherFix', 'rainFix', 'dedicatedAudio']
 export const gameTabPathKeys: (keyof Paths)[] = ['gameDir', 'larpExe', 'dataDir', 'cacheDir', 'bindings']
 
 /** Advanced tuning fields moved cleanly out of everyday tabs. */
@@ -585,6 +609,9 @@ export const advancedEngineFields: string[] = [
   'streamBudget',
   'cardBudget',
   'keptMipsMb',
+  'memorySaver',
+  'smartTextures',
+  'directVram',
   'dstorageCacheGb',
   'scaling_mode',
   'taa',

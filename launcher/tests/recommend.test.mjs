@@ -25,9 +25,13 @@ test('a card is rated by its own model, or by VRAM when unknown', () => {
     ['AMD Radeon RX 7600 XT', 16, 1], ['AMD Radeon RX 6700 XT', 12, 2], ['AMD Radeon RX 7700S', 8, 1],
     ['AMD Radeon RX 6800M', 12, 2], ['AMD Radeon RX 9060 XT', 16, 2], ['AMD Radeon RX 9060', 8, 1],
     ['AMD Radeon RX 6800', 16, 3], ['AMD Radeon RX 7900 XTX', 24, 3], ['AMD Radeon RX 9070 XT', 16, 3],
-    ['AMD Radeon(TM) Graphics', 2, 0], ['Example GPU', 8, 1], ['Example GPU', 24, 2], [undefined, undefined, 0],
+    ['AMD Radeon(TM) Graphics', 2, 0], ['AMD Radeon 780M Graphics', 16, 0], ['AMD Radeon(TM) 890M Graphics', 8, 0],
+    ['AMD Radeon(TM) 8060S Graphics', 96, 1], ['AMD Radeon PRO W7900', 48, 3], ['AMD Radeon PRO W6600', 8, 1],
+    ['AMD Radeon PRO W6400', 4, 0], ['AMD Radeon AI PRO R9700', 32, 3], ['AMD Radeon RX 7600M XT', 8, 0], ['Example GPU', 8, 1], ['Example GPU', 24, 2], [undefined, undefined, 0],
   ]) assert.equal(cardPower({ gpu: name, vramBytes: vram && vram * gb }), power, name)
   assert.equal(cardKnown({ gpu: 'AMD Radeon RX 7800 XT' }), true)
+  assert.equal(cardKnown({ gpu: 'AMD Radeon 780M Graphics' }), true)
+  assert.equal(cardKnown({ gpu: 'AMD Radeon PRO W7800' }), true)
   assert.equal(cardKnown({ gpu: 'Example GPU' }), false)
 })
 
@@ -61,6 +65,13 @@ test('recommended settings fit the card from 8 GB up on common screens', () => {
       const hw = pc(name, vram, screen), { console, resolution, ...settings } = advice(hw)
       assert.equal(evaluateConfigFit(hw, { ...config, launch: { ...config.launch, console, resolution } }, settings).verdict, 'fits', name + screen)
     }
+  }
+})
+
+test('integrated GPUs get light settings whatever memory the BIOS gives them', () => {
+  for (const vram of [0.5, 4, 16]) {
+    const chip = advice(pc('AMD Radeon 780M Graphics', vram, [1920, 1080], 16, 16))
+    assert.deepEqual([chip.console, chip.draw_scale, chip.upscaler_mode, chip.frame_generation], ['series-s', '50%', 'performance', 'default'])
   }
 })
 

@@ -280,6 +280,7 @@ VODKA is licensed under **GPL-3.0-or-later**. Third-party source retains its ups
 
 - **VODKA**, by skuza and contributors, is the project this fork is made from. The launcher design and logo are theirs, recoloured here. [skuza-oss/vodka](https://github.com/skuza-oss/vodka).
 - **vodka-rdna**, by VGLALALA, provides the Radeon fixes merged here. [VGLALALA/vodka-rdna](https://github.com/VGLALALA/vodka-rdna).
+- **The jaxe fork** wrote the memory saver and the smart texture memory, taken here through vodka-rdna.
 - **VIctory**, by Marvisak and contributors, provides the original Xbox Series compatibility layer. [VIctory](https://github.com/Marvisak/VIctory).
 - **XCL**, by ivall and contributors, served as a reference for title behavior. The resulting fixes were written in VIctory's code. [XCL](https://github.com/ivall/xcl).
 - **[@frizzynero](https://github.com/nerofrizzy)** (GitHub nerofrizzy) contributed the ideas and implementation behind the shader cache write fallback and opt-in sun-shadow tile packing adapted from [Whiskey v0.1.1](https://github.com/nerofrizzy/Whiskey/releases/tag/v0.1.1).
