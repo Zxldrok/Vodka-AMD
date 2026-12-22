@@ -113,7 +113,8 @@ pub struct LaunchOptions {
     pub smart_textures: bool,
     /// `LARP_HEAP_DIRECT`: the title's graphics heap written in place on the card.
     pub direct_vram: bool,
-    /// `LARP_AUDIO_CORES=primary`: audio threads on physical cores of their own.
+    /// `LARP_AUDIO_CORES=primary` and `LARP_AUDIO_MMCSS=1`: one hardware thread
+    /// per core for audio, in the Pro Audio class, with its timing in the log.
     pub dedicated_audio: bool,
     pub weather_fix: bool,
     /// Restore missing rainfall during free roam.

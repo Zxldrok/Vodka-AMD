@@ -103,6 +103,8 @@ pub(super) const MANAGED_LARP_ENV_KEYS: &[&str] = &[
     "LARP_VIEW_RESIDENCY",
     "LARP_HEAP_DIRECT",
     "LARP_AUDIO_CORES",
+    "LARP_AUDIO_MMCSS",
+    "LARP_AUDIO_TIMING",
     "LARP_WEATHER_FIX",
     "LARP_RAIN_FIX",
     "LARP_DS_TRIGGERS",
@@ -520,7 +522,11 @@ fn build_for_adapter(
         (launch.memory_saver, &[("LARP_ALIAS_SHARE", "1"), ("LARP_MEMORY_SAVER", "1")][..]),
         (launch.smart_textures, &[("LARP_SMART_TRIM", "1"), ("LARP_VIEW_RESIDENCY", "1")]),
         (launch.direct_vram, &[("LARP_HEAP_DIRECT", "1")]),
-        (launch.dedicated_audio, &[("LARP_AUDIO_CORES", "primary")]),
+        // The timing lines show in the log which audio thread was late.
+        (
+            launch.dedicated_audio,
+            &[("LARP_AUDIO_CORES", "primary"), ("LARP_AUDIO_MMCSS", "1"), ("LARP_AUDIO_TIMING", "1")],
+        ),
     ] {
         if on {
             child.envs(vars.iter().copied());

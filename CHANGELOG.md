@@ -8,6 +8,8 @@ Based on VODKA 0.9.0. The entries below describe the official version.
 - Radeon fixes from VGLALALA/vodka-rdna.
 - Recommended settings computed from the hardware of each PC, including laptop, integrated and Radeon PRO GPUs.
 - New launcher options, off by default: **Memory saver** and **Smart texture memory** (from the jaxe fork through VGLALALA/vodka-rdna, GPL-3.0-or-later), **Direct VRAM writes** and **Dedicated audio cores**.
+- **FSR Frame Generation:** the adaptive pacer now also evens out the game's frames while generated frames are shown (`LARP_FG_STEADY=0` turns this off).
+- **Dedicated audio cores** also gives the audio threads Windows' Pro Audio priority and logs their timing.
 - Updates come from the releases of this repository.
 
 ## 0.9.0 - Smooth frame pacing, streaming improvements, live DLSS 5 controls and lighting fixes

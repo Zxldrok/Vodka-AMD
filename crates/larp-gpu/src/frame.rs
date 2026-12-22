@@ -209,11 +209,16 @@ struct Timer {
     // A restart drops the old history. A flip still waiting on that cap
     // can finish without publishing its release into the new controller.
     pacer: Option<Arc<Mutex<framepace::Pacer>>>,
+    /// The last flip that saw generated pictures on the screen.
+    generated: Option<Instant>,
 }
+
+/// A few dropped pairs keep the controller's history. Longer at 1x drops it.
+const GENERATED_LATELY: Duration = Duration::from_millis(500);
 
 impl Timer {
     fn new(start: Instant, interval: Duration, first: u64) -> Self {
-        Self { generation: 0, interval, clocks: [Clock { start, first }; EVENT_KINDS], flip_interval: interval, pacer: None }
+        Self { generation: 0, interval, clocks: [Clock { start, first }; EVENT_KINDS], flip_interval: interval, pacer: None, generated: None }
     }
 
     fn event_interval(&mut self, kind: u32, last: u64, hold_ns: u64) -> Duration {
@@ -235,6 +240,13 @@ impl Timer {
             self.flip_interval = period;
         }
         period
+    }
+
+    fn generated_lately(&mut self, now: Instant, observed: bool) -> bool {
+        if observed {
+            self.generated = Some(now);
+        }
+        self.generated.is_some_and(|at| now.saturating_duration_since(at) < GENERATED_LATELY)
     }
 
     fn flip_pacer(
@@ -305,6 +317,25 @@ pub(crate) fn adaptive_holding() -> bool {
 // holds suspended through startup, menu pauses and transient 1x samples.
 fn generation_owns_flip(layer_effective: bool, xess_presents: bool, observed: bool) -> bool {
     layer_effective || xess_presents || observed
+}
+
+/// FSR shows the title's frames at half their measured interval, so frames
+/// that alternate between short and long make the pair uneven too. The
+/// adaptive controller may even them out, but only while generated pictures
+/// reach the screen: at startup, or once generation drops to 1x, it yields as
+/// before and cannot hold generation at 1x.
+fn steadies_generation(on: bool, layer_running: bool, xess_presents: bool, observed: bool) -> bool {
+    on && layer_running && !xess_presents && observed
+}
+
+/// `LARP_FG_STEADY=0` leaves the title's frames alone during FSR generation.
+fn fg_steady() -> bool {
+    static ON: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        let on = framepace::parse(std::env::var("LARP_FG_STEADY").ok().as_deref());
+        tracing::info!(on, "frame pacer: even frames during FSR frame generation (LARP_FG_STEADY=0 turns it off)");
+        on
+    });
+    *ON
 }
 
 /// Effective base interval at the last wait, or zero before the first wait.
@@ -673,11 +704,14 @@ pub(crate) extern "system" fn wait(
         let previous = clock.last[index];
         let timer = clock.timer_at(now);
         let interval = timer.interval;
-        let generating = kind == FLIP && generation_owns_flip(
-            crate::dlssfg::generator_effective(),
-            crate::xefg::presents(),
-            crate::dlssfg::OBSERVED.generating(),
-        );
+        let xess = crate::xefg::presents();
+        let observed = crate::dlssfg::OBSERVED.generating();
+        let generating =
+            kind == FLIP && generation_owns_flip(crate::dlssfg::generator_effective(), xess, observed);
+        let steady = generating
+            && steadies_generation(
+                fg_steady(), crate::dlssfg::running().is_some(), xess, timer.generated_lately(now, observed),
+            );
         let hold_ns = if kind == FLIP && !generating && !adaptive_holding() {
             VBLANK_HOLD_NS.load(Ordering::Relaxed)
         } else {
@@ -687,7 +721,7 @@ pub(crate) extern "system" fn wait(
         let c = &mut timer.clocks[index];
         let start = c.start;
         let plan = c.plan_with_rebase(now, period, previous, limit, pacing);
-        let pacer = timer.flip_pacer(kind, &plan, pacing, generating);
+        let pacer = timer.flip_pacer(kind, &plan, pacing, generating && !steady);
         if kind == FLIP && timer.pacer.is_none() {
             framepace::ADAPTIVE_HOLDING.store(false, Ordering::Relaxed);
         }
@@ -970,6 +1004,45 @@ mod tests {
         let generating = generation_owns_flip(false, false, false);
         flip_with_generation(&mut timer, start, 0, SIXTIETH, ADAPTIVE, generating);
         assert!(timer.pacer.is_some());
+    }
+
+    #[test]
+    fn only_running_fsr_generation_is_steadied_and_a_drop_to_1x_yields() {
+        assert!(steadies_generation(true, true, false, true));
+        for (on, layer, xess, observed) in [
+            (false, true, false, true),
+            (true, false, false, true),
+            (true, true, true, true),
+            (true, true, false, false),
+        ] {
+            assert!(!steadies_generation(on, layer, xess, observed));
+        }
+        // Title frames alternating 12 and 34 ms come out even while generated
+        // pictures are shown, and are left alone once they stop.
+        let mut now = Instant::now();
+        let mut timer = Timer::new(now, SIXTIETH, 0);
+        let mut last = 0;
+        let mut release = now;
+        let mut gaps = Vec::new();
+        for i in 0..400u64 {
+            now = release + Duration::from_millis(if i % 2 == 0 { 12 } else { 26 });
+            let suspend = !steadies_generation(true, true, false, true);
+            let p = flip_with_generation(&mut timer, now, last, Duration::from_millis(60), ADAPTIVE, suspend);
+            last = p.tick;
+            let went = now + p.planned;
+            gaps.push((went - release).as_micros() as i64);
+            release = went;
+        }
+        let uneven = gaps[300..].windows(2).map(|w| (w[0] - w[1]).abs()).max().unwrap();
+        assert!(uneven < 4_000, "{uneven} us between neighbours");
+        assert!(timer.generated_lately(release, true));
+        assert!(timer.generated_lately(release + Duration::from_millis(499), false));
+        let lately = timer.generated_lately(release + GENERATED_LATELY, false);
+        assert!(!lately);
+        flip_with_generation(
+            &mut timer, release, last, SIXTIETH, ADAPTIVE, !steadies_generation(true, true, false, lately),
+        );
+        assert!(timer.pacer.is_none());
     }
 
     #[test]
