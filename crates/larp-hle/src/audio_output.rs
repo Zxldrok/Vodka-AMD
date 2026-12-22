@@ -56,7 +56,6 @@ pub unsafe fn install(base: usize, spec: &AudioOutput) {
         }
     }
     if crate::modules::apu::workers::timing_enabled() {
-        SERVED_AT.store(base + spec.served_at_rva, Relaxed);
         // SAFETY: as above, with the pass's own signature.
         let hooked = unsafe {
             larp_loader::detour(
@@ -74,12 +73,10 @@ pub unsafe fn install(base: usize, spec: &AudioOutput) {
     }
 }
 
-/// The pass: the manager, a byte it sets when the stream is lost, and how long
-/// to wait for Windows to ask, in ms.
-type Pass = unsafe extern "system" fn(*mut c_void, *mut u8, u32);
+/// The pass: the manager, and a byte it sets when the stream is lost.
+type Pass = unsafe extern "system" fn(*mut c_void, *mut u8);
 
 static ORIGINAL: AtomicUsize = AtomicUsize::new(0);
-static SERVED_AT: AtomicUsize = AtomicUsize::new(0);
 static PASSES: AtomicU64 = AtomicU64::new(0);
 static STARVED: AtomicU64 = AtomicU64::new(0);
 static LEAST: AtomicU32 = AtomicU32::new(u32::MAX);
@@ -112,19 +109,14 @@ unsafe fn waiting(manager: *const c_void) -> Option<u32> {
     }
 }
 
-unsafe extern "system" fn pass(manager: *mut c_void, lost: *mut u8, wait_ms: u32) {
+unsafe extern "system" fn pass(manager: *mut c_void, lost: *mut u8) {
     // SAFETY: stored by the detour before the first call, with this signature.
     let original: Pass = unsafe { std::mem::transmute(ORIGINAL.load(Relaxed)) };
-    let served_at = SERVED_AT.load(Relaxed) as *const u32;
-    // SAFETY: the title's live arguments, and its clock inside the image.
+    // SAFETY: the title's live arguments.
     unsafe {
-        let (clock, before) = (served_at.read_volatile(), waiting(manager));
-        original(manager, lost, wait_ms);
-        // The title stamps the clock when Windows asked. Milliseconds: two
-        // passes in the same one, after a stall, count as one.
-        if served_at.read_volatile() != clock
-            && let (Some(before), Some(after)) = (before, waiting(manager))
-        {
+        let before = waiting(manager);
+        original(manager, lost);
+        if let (Some(before), Some(after)) = (before, waiting(manager)) {
             record(before, after, now_us());
         }
     }

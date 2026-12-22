@@ -37,6 +37,7 @@ use windows_sys::Win32::System::Threading::{
 };
 
 mod inflate_cache;
+mod late;
 mod scratch;
 mod stats;
 mod store;
@@ -700,6 +701,9 @@ struct Job {
     into: Option<Destination>,
     staging: u64,
     queued: Stamp,
+    /// How long it was queued, and the reads queued when it was taken.
+    waited: Duration,
+    waiting: usize,
     boost: ReadBoost,
 }
 
@@ -1116,6 +1120,7 @@ fn work(scheduler: &'static Scheduler, burst: bool, reader: usize, guard: bool) 
             current = priority;
         }
         stats::started(job.queued);
+        let started = Instant::now();
         let result = execute(&job.request, job.into.as_ref());
         // Larger hosts keep their existing boosts. On shared cores protect
         // only an actual promotion. Track failed OS changes for the retry
@@ -1136,6 +1141,7 @@ fn work(scheduler: &'static Scheduler, burst: bool, reader: usize, guard: bool) 
             |into| larp_gpu::mips::landed(into, result.is_ok()),
         );
         stats::finished(&job.request, *result.as_ref().unwrap_or(&Served::Failed));
+        late::ran(u64::from(job.request.destination_size), job.waited, started.elapsed(), job.waiting);
         // Release the file handle before taking the scheduler lock and before
         // `Lanes::finish` publishes status completion (larp #5461).
         job.request.release_file();
@@ -1308,6 +1314,7 @@ impl Lanes {
         // No other lane can change under the scheduler lock. The queue
         // depth before this pop is exactly one above the published depth.
         let (remaining, stream_yield) = self.publish_pressure();
+        let waited = submitted.at.elapsed();
         Some(Job {
             lane: id,
             seq,
@@ -1316,7 +1323,9 @@ impl Lanes {
             into,
             staging,
             queued: submitted.stamp,
-            boost: ReadBoost::for_read(burst, remaining + 1, class, submitted.at.elapsed(), stream_yield, guard),
+            waited,
+            waiting: remaining + 1,
+            boost: ReadBoost::for_read(burst, remaining + 1, class, waited, stream_yield, guard),
         })
     }
 

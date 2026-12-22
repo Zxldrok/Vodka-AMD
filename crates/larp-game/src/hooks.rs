@@ -1243,11 +1243,10 @@ pub struct AudioOutput {
     /// `mov dword ptr [rcx+0xE10], 4` in the initializer.
     pub depth_store_rva: usize,
     pub depth_store: &'static [u8],
-    /// `aud_spatial_pass(manager, *lost, wait_ms)`: waits for Windows to ask,
-    /// then hands out what it asks for if the ring holds more than that.
+    /// `aud_spatial_hand_out(manager, *lost)`: called by the title's output
+    /// thread each time Windows asked. Hands out what it asks for if the
+    /// ring holds more than that.
     pub pass: Function,
-    /// The `u32` millisecond clock the pass stamps each time Windows asked.
-    pub served_at_rva: usize,
 }
 
 /// The hooks of one build.
@@ -2124,11 +2123,10 @@ const HOOKS: &[Hooks] = &[Hooks {
         depth_store: &[0xC7, 0x81, 0x10, 0x0E, 0, 0, 4, 0, 0, 0],
         // push r15, r14, r13, r12, rsi, rdi, rbp, rbx.
         pass: Function {
-            rva: 0x43A_E310,
+            rva: 0x43A_DF30,
             entry: &[0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x55, 0x53],
             rip_relative: &[],
         },
-        served_at_rva: 0x9AE_A538,
     }),
     first_person: Some(FirstPerson {
         // push r15, r14, rsi, rdi, rbx.

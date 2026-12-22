@@ -11,6 +11,7 @@ Based on VODKA 0.9.0. The entries below describe the official version.
 - **FSR Frame Generation:** the adaptive pacer now also evens out the game's frames while generated frames are shown (`LARP_FG_STEADY=0` turns this off).
 - **Dedicated audio cores** also gives the audio threads Windows' Pro Audio priority and logs their timing.
 - **Less audio crackling on a busy CPU:** the game keeps 43 ms of sound ready instead of 21 ms (`LARP_AUDIO_BLOCKS=4` restores the original).
+- The log shows how long the game's texture and data reads wait, every 5 seconds.
 - Updates come from the releases of this repository.
 
 ## 0.9.0 - Smooth frame pacing, streaming improvements, live DLSS 5 controls and lighting fixes
