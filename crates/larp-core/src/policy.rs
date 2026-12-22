@@ -10,11 +10,13 @@ use std::path::{Component, Path, PathBuf};
 /// Marker file at the root of the source tree.
 pub const ROOT_MARKER: &str = ".larp-root";
 
-/// The source tree this binary was compiled from.
-fn compiled_workspace_root() -> PathBuf {
-    // crates/larp-core -> workspace root
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
-}
+/// `crates/larp-core` in the source tree this binary was compiled from. A
+/// published build (`VODKA_BUILD_ID`) leaves out the path of the PC that made
+/// it, and relies on the marker file alone.
+const COMPILED_CRATE: Option<&str> = match option_env!("VODKA_BUILD_ID") {
+    Some(_) => None,
+    None => Some(env!("CARGO_MANIFEST_DIR")),
+};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PolicyError {
@@ -39,7 +41,8 @@ pub enum PolicyError {
 pub fn ensure_outside_repo(path: &Path) -> Result<(), PolicyError> {
     let resolved = resolve(path)?;
 
-    if let Ok(root) = std::fs::canonicalize(compiled_workspace_root())
+    if let Some(source) = COMPILED_CRATE
+        && let Ok(root) = std::fs::canonicalize(Path::new(source).join("..").join(".."))
         && root.join(ROOT_MARKER).is_file()
         && resolved.starts_with(&root)
     {

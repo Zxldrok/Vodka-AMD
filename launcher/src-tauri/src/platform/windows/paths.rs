@@ -133,9 +133,14 @@ pub(crate) fn base_dir(
 }
 
 pub(crate) fn shader_dir(root: &Path) -> Option<PathBuf> {
-    let source_shaders = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shaders/replace");
-    [root.join("shader-replace"), source_shaders]
+    // A published build does not carry the path of the PC that made it.
+    const SOURCE: Option<&str> = match env!("VODKA_BUILD_ID").as_bytes() {
+        b"dev" => Some(env!("CARGO_MANIFEST_DIR")),
+        _ => None,
+    };
+    [Some(root.join("shader-replace")), SOURCE.map(|dir| Path::new(dir).join("../../shaders/replace"))]
         .into_iter()
+        .flatten()
         .find(|p| p.is_dir())
 }
 
