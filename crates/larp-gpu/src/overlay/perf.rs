@@ -83,12 +83,6 @@ pub(crate) fn presented() {
     PRESENTS.fetch_add(1, Ordering::Relaxed);
 }
 
-/// Frames shown by a present beyond the one it was given: those Streamline's
-/// frame generation adds to it.
-pub(crate) fn presented_more(n: u64) {
-    PRESENTS.fetch_add(n, Ordering::Relaxed);
-}
-
 /// The frame line's figures of its last second, as f32 bits (NaN before
 /// the first): the card's busy share in percent, and the megabytes of title
 /// memory a frame copied.
@@ -421,7 +415,7 @@ mod sampler {
     use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
     use std::time::{Duration, Instant};
 
-    use larp_overlay::perf::{FrameGeneration, FrameWarp, Full, Pipelines};
+    use larp_overlay::perf::{FrameGeneration, Full, Pipelines};
     use larp_overlay::PerfView;
 
     use crate::overlay::{self, advisor};
@@ -606,7 +600,7 @@ mod sampler {
     }
 
     /// Frame generation as the panel sees it, from the counters the layer
-    /// already keeps (no SDK call): DLSS or FSR's frames generated to each
+    /// already keeps (no SDK call): FSR's frames generated to each
     /// of the title's, XeSS's pictures shown for each, and the generator.
     #[derive(Clone, Copy, Default)]
     struct FrameGen {
@@ -641,8 +635,8 @@ mod sampler {
     }
 
     /// The estimated ratio under which frame generation counts as paused:
-    /// DLSS-G can stand aside frame by frame (no inputs, no camera, a plain
-    /// frame, no Reflex frame) while its count and generator stay set, and
+    /// it can stand aside frame by frame (no inputs, no camera, a plain
+    /// frame) while its count and generator stay set, and
     /// then the swap chain shows only the title's own frames. Real ratios
     /// are 2 or more; a window paused for part of the time still shows its
     /// share.
@@ -717,7 +711,7 @@ mod sampler {
                 ram_total: physical_ram(),
                 vram: groups.map(|[local, _]| super::vram(local)),
                 shared: groups.and_then(|[_, [budget, used, ..]]| (used >= 1 << 29).then_some((used, budget))),
-                frame_warp: crate::framewarp::overlay_stats().map(frame_warp),
+                frame_warp: None,
                 pipelines: pipelines(crate::pipeline::host_counts()),
             }
         }
@@ -735,32 +729,10 @@ mod sampler {
         Pipelines { ready: made + loaded, making, queued: waiting.saturating_sub(making) }
     }
 
-    fn frame_warp(fw: crate::framewarp::OverlayStats) -> FrameWarp {
-        use crate::framewarp::WarpState;
-        let (text, problem) = match fw.state {
-            WarpState::Ready => ("Ready", false),
-            WarpState::MissingDll => ("Missing Frame Warp library", true),
-            WarpState::NgxFailed => ("NVIDIA feature failed", true),
-            WarpState::BlockedByFg if !fw.with_fg => ("Off with frame generation", false),
-            WarpState::BlockedByFg => ("Incompatible frame generation", true),
-            WarpState::FieldRefused => ("Warp rejected", true),
-            WarpState::Stretched => ("Off while stretched", false),
-            WarpState::NoUiPlane => ("Off without UI plane", false),
-            WarpState::CalibratingMouse => ("Calibrating mouse", false),
-            WarpState::Active => return FrameWarp::Active {
-                input_age_ms: fw.age_ms,
-                gpu_ms: fw.gpu_us as f32 / 1000.0,
-                degrees: fw.warp_deg,
-            },
-        };
-        FrameWarp::Note { text: text.into(), problem }
-    }
-
     #[cfg(test)]
     mod tests {
         use super::*;
         use crate::dlssfg::Generator;
-        use crate::framewarp::{OverlayStats, WarpState};
         use crate::hostmem::{Account, POOLS, Pool};
         use crate::overlay::advisor::{Diagnosis, VramFix};
         use larp_overlay::perf::Lows;
@@ -846,19 +818,18 @@ mod sampler {
         fn both_sizes_estimate_generation_from_presents_and_keep_game_lows() {
             let at = Instant::now();
             let off = FrameGen::default();
-            let dlss = FrameGen { each: 1, running: Some(Generator::Dlss), ..off };
             let fsr = FrameGen { each: 1, running: Some(Generator::Fsr), ..off };
-            let xess = FrameGen { xess: Some(2), ..dlss };
+            let xess = FrameGen { xess: Some(2), ..fsr };
             for size in [Size::Simple, Size::Full] {
                 let mut s = Sampler::new(size as u32, at);
                 s.minute.extend([10.0; 100]);
                 s.presents.push_back((at, 1000));
-                assert!(s.view_with(dlss, None).frame_generation.is_none());
+                assert!(s.view_with(fsr, None).frame_generation.is_none());
                 s.presents.push_back((at + Duration::from_secs(1), 1200));
                 let plain = s.view_with(off, None);
                 assert!(plain.frame_generation.is_none());
-                assert!(s.view_with(FrameGen { each: 0, ..dlss }, None).frame_generation.is_none());
-                for (fg, backend) in [(dlss, "DLSS"), (fsr, "FSR"), (FrameGen { each: 1, ..off }, "")] {
+                assert!(s.view_with(FrameGen { each: 0, ..fsr }, None).frame_generation.is_none());
+                for (fg, backend) in [(fsr, "FSR"), (FrameGen { each: 1, ..off }, "")] {
                     let view = s.view_with(fg, None);
                     assert_eq!(view.lows, plain.lows);
                     assert_eq!(view.fps, Some(100.0));
@@ -868,7 +839,7 @@ mod sampler {
                 }
                 // With 100 presents only XeSS's proxy still shows 200 pictures.
                 s.presents[1].1 = 1100;
-                let paused = s.view_with(dlss, None);
+                let paused = s.view_with(fsr, None);
                 assert_eq!(paused.lows, plain.lows);
                 assert!(paused.frame_generation.is_none());
                 assert_eq!(s.view_with(xess, None).frame_generation, Some(FrameGeneration {
@@ -902,21 +873,6 @@ mod sampler {
             s.switch_session(Size::Full as u32);
             assert_eq!(s.view_with(fg, Some(cap)).limiter, cap.limiter());
             assert!(s.view_with(fg, Some(Diagnosis::Measuring)).limiter.is_none());
-        }
-
-        #[test]
-        fn frame_warp_reports_missing_ui_plane_as_non_problem_note() {
-            let stats = crate::framewarp::OverlayStats {
-                state: crate::framewarp::WarpState::NoUiPlane,
-                with_fg: true,
-                gpu_us: 0,
-                age_ms: 0.0,
-                warp_deg: 0.0,
-            };
-            assert_eq!(
-                frame_warp(stats),
-                FrameWarp::Note { text: "Off without UI plane".into(), problem: false }
-            );
         }
 
         #[test]
@@ -956,30 +912,5 @@ mod sampler {
             assert_eq!(pipelines([0, 0, 2, 1]).queued, 0);
         }
 
-        #[test]
-        fn only_active_warp_has_metrics_and_only_an_uncalibrated_mouse_is_learning() {
-            let stats = OverlayStats {
-                state: WarpState::Active, with_fg: true, gpu_us: 120, age_ms: 21.6, warp_deg: 1.4,
-            };
-            assert_eq!(frame_warp(stats), FrameWarp::Active { input_age_ms: 21.6, gpu_ms: 0.12, degrees: 1.4 });
-            for (state, problem) in [
-                (WarpState::Ready, false),
-                (WarpState::MissingDll, true),
-                (WarpState::NgxFailed, true),
-                (WarpState::BlockedByFg, true),
-                (WarpState::FieldRefused, true),
-                (WarpState::Stretched, false),
-                (WarpState::CalibratingMouse, false),
-            ] {
-                let FrameWarp::Note { text, problem: flagged } = frame_warp(OverlayStats { state, ..stats }) else {
-                    panic!("unexpected metrics for {state:?}");
-                };
-                assert_eq!(flagged, problem);
-                assert_eq!(text.contains("Calibrating"), state == WarpState::CalibratingMouse);
-                assert_eq!(text == "Ready", state == WarpState::Ready);
-            }
-            let disabled = OverlayStats { state: WarpState::BlockedByFg, with_fg: false, ..stats };
-            assert!(matches!(frame_warp(disabled), FrameWarp::Note { problem: false, .. }));
-        }
     }
 }

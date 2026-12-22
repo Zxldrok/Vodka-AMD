@@ -14,6 +14,7 @@ pub(super) fn hardware_fixture() -> hardware::Hardware {
         display_width: None,
         display_height: None,
         logical_cores: 8,
+        ram_bytes: None,
     }
 }
 
@@ -61,7 +62,7 @@ fn fit_stamp_uses_saved_features_and_is_quiet_with_headroom() {
     fs::create_dir_all(settings::path(&config.paths.data_dir).parent().unwrap()).unwrap();
     fs::write(
         settings::path(&config.paths.data_dir),
-        "ray_reconstruction = on\nframe_generation = 2x\n",
+        "frame_generation = 2x\n",
     )
     .unwrap();
     #[cfg(target_os = "linux")]
@@ -69,13 +70,12 @@ fn fit_stamp_uses_saved_features_and_is_quiet_with_headroom() {
     let mut hw = hardware_fixture();
     hw.arch = "ampere".into();
     hw.vendor_id = Some(0x10de);
-    config.launch.dlss_preset = "M".into();
     let build = |config: &Config, hw: &hardware::Hardware| {
         report(config, temp.path(), &History::default(), 0, hw)
     };
     hw.display_width = Some(2560);
     hw.display_height = Some(1440);
-    config.launch.card_budget = Some(6900);
+    config.launch.card_budget = Some(6500);
     let tight = build(&config, &hw);
     assert!(tight.contains("Config fit: tight"), "{tight}");
     assert!(tight.contains("upscaler_mode=default"));
@@ -90,7 +90,7 @@ fn fit_stamp_uses_saved_features_and_is_quiet_with_headroom() {
         .find(|line| line.starts_with("Config fit: over"))
         .unwrap();
     assert!(stamp.contains("7.0 GB usable on 8.0 GB ampere"));
-    assert!(stamp.contains("ray_reconstruction, frame_generation=2x"));
+    assert!(stamp.contains("frame_generation=2x"));
     assert!(stamp.contains("resolution=default"));
     assert!(!stamp.contains("dlss_preset=M"));
     let json = over
@@ -105,6 +105,7 @@ fn fit_stamp_uses_saved_features_and_is_quiet_with_headroom() {
     assert!(fits.contains("\"verdict\":\"fits\""));
 
     fs::write(settings::path(&config.paths.data_dir), "").unwrap();
+    config.launch.dlss_preset = "M".into();
     assert!(build(&config, &hw).contains("dlss_preset=M"));
     config.launch.dlss_int8 = "m-perf".into();
     assert!(build(&config, &hw).contains("dlss_int8=m-perf"));
@@ -202,7 +203,7 @@ fn safe_issue_form_is_allowlisted_and_contains_no_report_data() {
     let url = reqwest::Url::parse(ISSUE_URL).unwrap();
     assert_eq!(url.scheme(), "https");
     assert_eq!(url.host_str(), Some("github.com"));
-    assert_eq!(url.path(), "/skuza-oss/vodka/issues/new");
+    assert_eq!(url.path(), "/Zxldrok/Vodka-AMD/issues/new");
     let fields: std::collections::HashMap<_, _> = url.query_pairs().collect();
     assert_eq!(fields.len(), 4);
     assert_eq!(fields["template"], "bug_report.yml");

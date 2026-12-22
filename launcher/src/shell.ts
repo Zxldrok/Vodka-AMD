@@ -3,6 +3,7 @@ import { parents } from './pages/settings/sections'
 import { requiredSetupFailure, syncRunnerControls } from './runner-settings'
 import { actionbar, requestPlayAfterFocus, updateActionbar, updateTopbarLiveChip } from './actionbar'
 import { applyGraphicsPreset, resetExperimental, undoGraphicsPreset } from './graphics-presets'
+import { showRecommended } from './recommend-dialog'
 import { clearTrimUndo, handleFitAction } from './vram-fit'
 import { setPlayWhenDone } from './preparation'
 import { checkForUpdates, dismissUpdate, drawUpdateUi, guardRepeat, positionUpdateMenu, showPreviousVersions, showUpdate, updateLocksClose } from './updates'
@@ -836,6 +837,9 @@ async function runAction(name: string, triggerBtn?: HTMLButtonElement): Promise<
       clearTrimUndo()
       applyGraphicsPreset(triggerBtn?.dataset.profile ?? '')
       break
+    case 'recommend':
+      showRecommended()
+      break
     case 'undo-preset':
       undoGraphicsPreset()
       break
@@ -998,7 +1002,9 @@ function mountShell(): void {
   window.addEventListener('resize', fitShell)
   void document.fonts.ready.then(fitShell)
   const websiteTitle = tx('Open the official VODKA website (vodka.build)')
-  const brandMark = `<svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="588 545 360 363" width="30" height="30" aria-hidden="true" data-tauri-drag-region><g class="mark" fill="var(--accent, #ff7412)"><mask id="dawn-brand-cut" maskUnits="userSpaceOnUse" x="588" y="545" width="360" height="363"><rect x="588" y="545" width="360" height="363" fill="white"/><path fill="black" class="ink" d="M622 644Q615 621 636 621H690Q708 621 715 640L766 780L825 655Q852 585 916 612Q929 619 922 632Q858 618 835 671Q882 637 907 666Q868 655 814 716Q865 681 893 696Q853 696 798 766Q830 734 875 732L818 841Q807 861 790 861H749Q721 861 708 831Z"/></mask><path mask="url(#dawn-brand-cut)" d="M588 630Q588 545 673 545H863Q948 545 948 630V823Q948 908 863 908H673Q588 908 588 823Z"/></g></svg>`
+  const brandMark = `<svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="588 545 360 363" width="30" height="30" aria-hidden="true" data-tauri-drag-region><g class="mark" fill="var(--accent, #ff4b52)"><mask id="dawn-brand-cut" maskUnits="userSpaceOnUse" x="588" y="545" width="360" height="363"><rect x="588" y="545" width="360" height="363" fill="white"/><path fill="black" class="ink" d="M622 644Q615 621 636 621H690Q708 621 715 640L766 780L825 655Q852 585 916 612Q929 619 922 632Q858 618 835 671Q882 637 907 666Q868 655 814 716Q865 681 893 696Q853 696 798 766Q830 734 875 732L818 841Q807 861 790 861H749Q721 861 708 831Z"/></mask><path mask="url(#dawn-brand-cut)" d="M588 630Q588 545 673 545H863Q948 545 948 630V823Q948 908 863 908H673Q588 908 588 823Z"/></g></svg>`
+  // The title's V is the mark's own, with its feather strokes.
+  const brandV = `<svg class="brand-v" xmlns="http://www.w3.org/2000/svg" viewBox="618 600 309 261" aria-hidden="true" data-tauri-drag-region><path fill="currentColor" d="M622 644Q615 621 636 621H690Q708 621 715 640L766 780L825 655Q852 585 916 612Q929 619 922 632Q858 618 835 671Q882 637 907 666Q868 655 814 716Q865 681 893 696Q853 696 798 766Q830 734 875 732L818 841Q807 861 790 861H749Q721 861 708 831Z"/></svg>`
   closeDropdown(app)
   app.innerHTML = `
     <div class="app-frame" id="app-frame">
@@ -1011,7 +1017,7 @@ function mountShell(): void {
       </div>
 
       <header class="top" data-tauri-drag-region>
-        <div class="brand" data-tauri-drag-region>${brandMark}<b data-tauri-drag-region>VODKA</b></div>
+        <div class="brand" data-tauri-drag-region>${brandMark}<b role="img" aria-label="VODKA AMD" data-tauri-drag-region>${brandV}ODKA AMD</b></div>
         <nav class="nav" role="tablist" aria-label="${tx('Primary views')}">
           <span class="slab"></span>
           ${primary.map(id => `<button class="nv" id="tab-${id}" role="tab" data-tab="${id}" aria-controls="pane"

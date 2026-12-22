@@ -730,7 +730,7 @@ async fn install_update(
 /// Community links the launcher may open. Only these fixed URLs are accepted.
 const COMMUNITY_LINKS: &[(&str, &str)] = &[
     ("sdk-license", "https://learn.microsoft.com/legal/windows-sdk/license"),
-    ("releases", "https://github.com/skuza-oss/vodka/releases"),
+    ("releases", "https://github.com/Zxldrok/Vodka-AMD/releases"),
     ("report-issue", diagnostics::ISSUE_URL),
     ("website", "https://vodka.build/"),
     ("fluxer", "https://fluxer.gg/KWtkSeP9"),
@@ -746,7 +746,6 @@ fn runtime_root(state: &Launcher, config: &Config) -> PathBuf {
     process::runtime_dir(&config.paths.larp_exe).unwrap_or_else(|_| state.base.clone())
 }
 
-// The NVIDIA check runs the nvprofile command, which can save driver settings.
 // This automatic startup task must not reserve Play's operation lock.
 fn guarded_pc_checks<T>(state: &Launcher, check: impl FnOnce() -> T) -> Reply<T> {
     let _checks = state.pc_checks.lock().unwrap();

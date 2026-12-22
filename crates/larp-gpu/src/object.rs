@@ -80,6 +80,7 @@ pub(crate) extern "system" fn add_ref(this: This) -> u32 {
 ///
 /// # Safety
 /// The object must stay allocated throughout the call, even if its count reaches zero.
+#[cfg(test)]
 pub(crate) unsafe fn add_ref_alive(this: This) -> bool {
     // SAFETY: `this` is a boxed object protected by a lookup table lock across release.
     unsafe { &*this }

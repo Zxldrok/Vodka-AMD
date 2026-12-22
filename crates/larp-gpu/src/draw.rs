@@ -8038,13 +8038,8 @@ impl State {
         self.targets.clear();
         let mut rtvs = std::mem::take(&mut self.scratch.rtvs);
         rtvs.clear();
-        let collect_rr = crate::rr::gbuffer::active(self.target_handles.len(), self.depth_view.is_some());
-        let mut gb_slots = smallvec::SmallVec::<[(usize, u32); 8]>::new();
         for record in &self.target_views {
             let Some(texture) = crate::resource::host_resource(record.resource) else {
-                if collect_rr {
-                    gb_slots.push((0, 0));
-                }
                 // A typed null view (or a target without a host copy) still
                 // takes its slot: left out, the next live target would move
                 // into it and the pixel shader's outputs reach the wrong
@@ -8060,10 +8055,6 @@ impl State {
                 continue;
             };
             let desc = record.desc();
-            if collect_rr {
-                let fmt = desc.as_ref().map_or(0, |d| d.Format.0 as u32);
-                gb_slots.push((record.resource as usize, fmt));
-            }
             self.targets.push(record.resource as usize);
             #[cfg(feature = "diagnostics")]
             crate::capture::note_target(record.resource);
@@ -8071,23 +8062,15 @@ impl State {
         }
         self.depth = 0;
         self.depth_state = DEPTH_WRITE;
-        let mut gb_depth_fmt = 0u32;
         let dsv = self.depth_view.and_then(|record| {
             let texture = crate::resource::host_resource(record.resource)?;
             self.depth = record.resource as usize;
             let dd = record.depth_desc();
-            gb_depth_fmt = dd.as_ref().map_or(0, |d| d.Format.0 as u32);
             self.depth_state = depth_state(texture, dd.as_ref());
             #[cfg(feature = "diagnostics")]
             crate::capture::note_target(record.resource);
             Some(host.dsv(texture, dd.as_ref()))
         });
-        if collect_rr {
-            // Missing records and unrepresentable null views shift the host slots.
-            // Still show the binding to a probe, but never use it as a mapped pass.
-            let complete = rtvs.len() == self.target_handles.len();
-            crate::rr::gbuffer::bound(&gb_slots, self.depth, gb_depth_fmt, complete);
-        }
         self.targets_key = self.targets.iter().fold(self.depth as u64, |key, &t| key.rotate_left(17) ^ t as u64) << 2 | 2;
         // SAFETY: an open list; the views were just made.
         unsafe {
@@ -10412,7 +10395,6 @@ impl State {
             DROPPED.fetch_add(1, Ordering::Relaxed);
             return;
         }
-        self.observe_rr_dispatch(p);
         let asked = [x, y, z];
         let groups = if threads { groups_of(p, asked) } else { asked };
         let ([x, y, z], clamped) = clamp_direct_dispatch(groups, p.group_base.is_some());
@@ -11306,111 +11288,6 @@ impl State {
         } else {
             &self.graphics
         }
-    }
-
-    fn probe_view_words(
-        &self,
-        compute: bool,
-        slot: u8,
-        table_offset_dwords: u32,
-        byte_offset: u64,
-        count: usize,
-    ) -> Vec<u32> {
-        let Some(&Root::Table(table)) = self.roots_ref(compute).get(usize::from(slot)) else {
-            return Vec::new();
-        };
-        let Some(view) = crate::descriptor::view(table + u64::from(table_offset_dwords) * 4) else {
-            return Vec::new();
-        };
-        let want = (count * 4) as u64;
-        let addr = match view {
-            View::Constant(addr, size) => {
-                if byte_offset + want > u64::from(size) {
-                    return Vec::new();
-                }
-                addr
-            }
-            View::Placed(_, resource, desc) => {
-                const BUFFER: u32 = 1;
-                let size = u64::from(resource[4]) | (u64::from(resource[5]) << 32);
-                if resource[0] != BUFFER || byte_offset + want > size {
-                    return Vec::new();
-                }
-                u64::from(desc[10]) | (u64::from(desc[11]) << 32)
-            }
-            _ => match crate::descriptor::host::buffer_range(&view) {
-                Some((addr, size)) if byte_offset + want <= size => addr,
-                _ => return Vec::new(),
-            },
-        };
-        let mut bytes = vec![0u8; count * 4];
-        if !addr.checked_add(byte_offset).is_some_and(|at| crate::host::read_into(at as *const u8, &mut bytes)) {
-            return Vec::new();
-        }
-        bytes
-            .chunks_exact(4)
-            .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-            .collect()
-    }
-
-    fn resolve_table_resource(
-        &self,
-        compute: bool,
-        slot: u8,
-        offset_dwords: u32,
-    ) -> Option<usize> {
-        let Some(&Root::Table(table)) = self.roots_ref(compute).get(usize::from(slot)) else {
-            return None;
-        };
-        let view = crate::descriptor::view(table + u64::from(offset_dwords) * 4)?;
-        let view = crate::descriptor::host::placed_texture(&view).unwrap_or(view);
-        match view {
-            View::Shader(r, _) | View::Unordered(r, ..) => Some(r),
-            _ => None,
-        }
-    }
-
-    fn observe_rr_dispatch(&self, p: &HostPipeline) {
-        if !crate::rr::ready() {
-            return;
-        }
-        if p.indirect.rr_view {
-            let words = self.probe_view_words(true, 1, 152, 0, 120);
-            if !words.is_empty() {
-                crate::rr::note_view(&words);
-            }
-        }
-        if p.indirect.rr_hit_distance
-            && let Some(resource) = self.resolve_table_resource(true, 1, 56)
-        {
-            crate::rr::note_hit_distance(resource);
-        }
-    }
-
-    /// Right after an indirect dispatch of `p` (the title makes no other of it): the water its ray
-    /// prepass read goes to Ray Reconstruction's guides ([`crate::rr::water`]).
-    fn keep_rr_water(&mut self, list: &HostList, p: &HostPipeline) {
-        if p.indirect.rr_water
-            && crate::rr::wants_water()
-            && let Some(bound) = self.rr_water_bound()
-            && crate::rr::water::keep(list, bound)
-        {
-            self.after_foreign(list);
-        }
-    }
-
-    /// The two textures the water ray prepass reads, each by its first mip and plane. Views of
-    /// memory are none of these.
-    fn rr_water_bound(&self) -> Option<crate::rr::water::Bound> {
-        let Some(&Root::Table(table)) = self.roots_ref(true).get(1) else {
-            return None;
-        };
-        let read = |offset: u64| match crate::descriptor::view(table + offset * 4)? {
-            View::Shader(r, None) => Some(r),
-            View::Shader(r, Some(d)) if d[1] == D3D12_SRV_DIMENSION_TEXTURE2D.0 as u32 && d[4] == 0 && d[6] == 0 => Some(r),
-            _ => None,
-        };
-        Some(crate::rr::water::Bound { surface: read(72)?, depth: read(24)? })
     }
 
     /// The host slot of the title's slot that the table entry `u` names,
@@ -16048,9 +15925,6 @@ impl State {
             }
             self.counted.last_indirect = Some(current);
         }
-        if exec_kind == DISPATCH {
-            self.observe_rr_dispatch(p);
-        }
         // Only buffer-storing or replaced pipelines can modify buffers read by
         // subsequent draws. For graphics/mesh draws `bind` already bumped
         // `indirect_epoch` when `writes_or_replaced` is true; compute dispatches
@@ -16136,7 +16010,6 @@ impl State {
         self.note_views(list, kind == DISPATCH, Some(if parts.is_some() { None } else { Some((arguments, len)) }));
         if kind == DISPATCH {
             inc_dispatched();
-            self.keep_rr_water(list, p);
         } else {
             inc_drawn();
         }

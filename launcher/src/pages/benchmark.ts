@@ -43,8 +43,6 @@ const SAVED: [string, string][] = [
   ['frame_rate', 'Frame-rate cap'],
   ['vsync', 'VSync'],
   ['frame_pacing', 'Smooth frame pacing'],
-  ['reflex', 'NVIDIA Reflex'],
-  ['dlss_preset', 'DLSS model preset'],
   ['hdr', 'HDR'],
 ]
 const STATUS: Record<string, string> = {

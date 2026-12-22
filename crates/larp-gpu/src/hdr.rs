@@ -82,13 +82,6 @@ fn paper_white_env() -> (Option<f32>, Option<f32>) {
     })
 }
 
-/// Preserve the model's pre-slider exposure for the whole run. A live HUD
-/// adjustment must not change the neural renderer's input or its history.
-pub(crate) fn scene_paper_white() -> f32 {
-    let (larp, darner) = paper_white_env();
-    larp.or(darner).unwrap_or(150.0)
-}
-
 /// The paper white asked for by `settings.ini` or the F10 menu, as `f32`
 /// bits (`0`: none).
 static PAPER_WHITE_ASKED: AtomicU32 = AtomicU32::new(0);
@@ -336,7 +329,6 @@ mod tests {
         for (asked, nits) in [(Some(203.0), 203.0), (Some(1e9), 500.0), (Some(f32::NAN), 150.0), (None, 150.0)] {
             ask_paper_white(asked);
             assert_eq!(paper_white(), nits, "{asked:?}");
-            assert_eq!(scene_paper_white(), 150.0);
         }
     }
 }

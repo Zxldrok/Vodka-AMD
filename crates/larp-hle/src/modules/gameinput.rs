@@ -874,7 +874,6 @@ fn menu_input(
         mnk::update_pad_cursor(pad.pressed(), !raw_vks.is_empty());
     }
     let holding = larp_gpu::pipeline::holding_input();
-    larp_gpu::framewarp::set_menu_locked(taken || holding);
     if taken {
         (None, Vec::new(), pad_block)
     } else {
@@ -2373,14 +2372,7 @@ impl Hub {
             0
         };
         AIRCRAFT_PAD_ACTIONS.store(actions, Ordering::Release);
-        let pad = pad.map(|raw| {
-            let pad = sticks::shaped(raw, physical_zero, pads[0], gameplay);
-            if larp_gpu::framewarp::active() {
-                larp_gpu::framewarp::set_vehicle(!matches!(crate::vehicle::seat(), crate::vehicle::Seat::None));
-            }
-            larp_gpu::framewarp::record_stick(pad.right_x, pad.right_y);
-            pad
-        });
+        let pad = pad.map(|raw| sticks::shaped(raw, physical_zero, pads[0], gameplay));
         let events = state.poll(&self.devices, pad, pad_pressed, keys);
         drop(state);
         if was_open != mnk::menu_open() {

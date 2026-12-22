@@ -352,7 +352,7 @@ mod tests {
             "  RTX 4080 \0ignored".into(),
             "32.0.15.7216".into(),
             16384,
-            larp_gpu::dlss::DLSS,
+            larp_gpu::dlss::FSR,
         )
     }
 
@@ -386,8 +386,8 @@ mod tests {
     }
 
     // Generated with proof.canonical and proof.digest on the closed settings object.
-    const CANONICAL: &str = r#"{"adapter":"RTX 4080","driver":"32.0.15.7216","fg":true,"frameCap":60,"hdr":true,"height":1080,"internalScale":67,"lazy":false,"overrides":["display_mode=borderless","texture_detail=1 level down","vignette=off"],"preset":"3","profile":"series-x","quality":"quality","rr":true,"sync":true,"time":"track","upscaler":"dlss","vramMB":16384,"weather":"rain","width":1920}"#;
-    const DIGEST: &str = "702204e4ba261b426f2a88d9bd4333cb1240b1f78a1e07fb830fa9713dad6f58";
+    const CANONICAL: &str = r#"{"adapter":"RTX 4080","driver":"32.0.15.7216","fg":true,"frameCap":60,"hdr":true,"height":1080,"internalScale":67,"lazy":false,"overrides":["display_mode=borderless","texture_detail=1 level down","vignette=off"],"preset":"3","profile":"series-x","quality":"quality","rr":false,"sync":true,"time":"track","upscaler":"fsr","vramMB":16384,"weather":"rain","width":1920}"#;
+    const DIGEST: &str = "cbe262c6deeedf54ea93ad788a8e4bc58ad48389f39d9b359a7895d80274c15d";
 
     #[test]
     fn canonical_settings_and_sha_match_proof() {
@@ -665,9 +665,9 @@ mod tests {
             launch.install(false).unwrap();
             launch.device_ready().unwrap();
             startup_output(1920, 1080);
-            larp_gpu::dlss::nr::clean_exit(1);
+            larp_gpu::pipeline::clean_exit(1);
             assert!(!PLAY.get().unwrap().lock().unwrap().ended);
-            larp_gpu::dlss::nr::clean_exit(0);
+            larp_gpu::pipeline::clean_exit(0);
             assert!(PLAY.get().unwrap().lock().unwrap().ended);
             end();
             return;

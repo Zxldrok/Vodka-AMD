@@ -7,7 +7,7 @@ import ts from 'typescript'
 import * as controls from '../src/controls.ts'
 import { launcherScript, statements } from './launcher-source.mjs'
 import {
-  autoPadLayoutControl, dualsenseFields, friendlyDescriptions, launchFields, pathFields, percentageKeys, percentageSlider, segmentedTitleControls, sprintModeOptions,
+  autoPadLayoutControl, dualsenseFields, friendlyDescriptions, launchFields, nvidiaOnlyFields, pathFields, percentageKeys, percentageSlider, segmentedTitleControls, sprintModeOptions,
 } from '../src/controls.ts'
 import { LAUNCHER_LANGUAGES, setLanguage, t } from '../src/i18n.ts'
 import {
@@ -130,14 +130,14 @@ test('each editable launcher, title, path and binding setting has exactly one se
   const sections = settingsSections(definitions)
   assert.equal(sections.length, 9)
   assert.equal(raw.length, 81)
-  assert.deepEqual(sections.find(s => s.id === 'experimental').keys, raw.map(m => m[1]))
+  assert.deepEqual(sections.find(s => s.id === 'experimental').keys, raw.map(m => m[1]).filter(key => !nvidiaOnlyFields.has(key)))
   const actions = [...bindings.match(/const ACTION_KEYS:[^=]+= &(\[[^;]+\]);/)[1].matchAll(/"(\w+)"/g)].map(m => m[1])
   const expected = [
     ...[...launchFields, ...pathFields, ...definitions].map(f => f.key),
     ...actions, ...Object.keys(bindingDefaults),
-    'theme', 'palette', 'language', 'uiScale', 'version', 'experimental', 'keybinds', 'preset', 'driverProfile',
+    'theme', 'palette', 'language', 'uiScale', 'version', 'experimental', 'keybinds', 'preset',
     'rememberWindowState', 'desktopShortcut', 'aspectRatio',
-  ]
+  ].filter(key => !nvidiaOnlyFields.has(key))
   const keys = sections.flatMap(s => s.keys)
   assert.equal(keys.length, new Set(keys).size)
   assert.deepEqual(keys.sort(), expected.sort())
@@ -238,32 +238,6 @@ test('search combines translated and source hints, keys, raw settings, and safel
   assert.equal(highlighted('A+B <b> a+b', searchTerms('a+b')), '<mark>A+B</mark> &lt;b&gt; <mark>a+b</mark>')
   assert.equal(highlighted('<script>', searchTerms('<')), '<mark>&lt;</mark>script&gt;')
   await setLanguage('en', null)
-})
-
-test('both DLSS 5 spellings find every neural rendering control in every language', async () => {
-  globalThis.document = { documentElement: {} }
-  const scale = { label: 'Neural Rendering resolution' }
-  const keys = regular.map(m => m[1]).filter(key => key.startsWith('neural_rendering'))
-  assert.equal(keys.length, 10)
-  assert.deepEqual(settingsSections(definitions).find(s => s.id === 'graphics').keys.slice(-10), keys)
-  try {
-    for (const [language] of LAUNCHER_LANGUAGES) {
-      if (language === 'auto') continue
-      await setLanguage(language, null)
-      assert.doesNotMatch(t('Neural Rendering'), /DLSS 5/, language)
-      for (const query of ['DLSS5', 'dlss5', 'DLSS 5']) {
-        for (const key of keys) {
-          assert.ok(matchesTerms(searchAliases(key), searchTerms(query)), [language, key, query].join(' '))
-        }
-      }
-      const aliases = searchAliases('neural_rendering_scale', scale)
-      assert.ok(matchesTerms(aliases, searchTerms('DLSS5 resolution')))
-      assert.ok(matchesTerms(aliases, searchTerms('DLSS 5 ' + t(scale.label))))
-      assert.ok(!matchesTerms(searchAliases('frame_generation'), searchTerms('DLSS5')))
-    }
-  } finally {
-    await setLanguage('en', null)
-  }
 })
 
 test('binding row defaults exactly match Rust, with the non-editable enabled flag left untouched', () => {
@@ -420,7 +394,7 @@ test('Graphics reset clears Pro detail with the tier and preserves Display edits
   state.activeConsoleProfile = () => 'ps5-pro'
   state.consoleProfileEdit = id => {
     assert.equal(id, 'series-s')
-    return { settings: { bvh_quality: 'default', ray_reconstruction: 'default', reflex: 'on' } }
+    return { settings: { bvh_quality: 'default', ray_reconstruction: 'default', reflex: 'default' } }
   }
   Object.assign(state.values, { bvh_quality: 'ultra', ray_reconstruction: 'on', reflex: 'boost' })
   await state.resetActiveSettingsTab({})

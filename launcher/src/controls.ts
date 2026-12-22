@@ -209,7 +209,7 @@ export const launchFields: LaunchFieldMeta[] = [
   {
     key: 'autoRuntimes',
     label: 'Install runtimes automatically',
-    description: 'Downloads the components your GPU and settings need, such as DLSS or FSR Frame Generation, before you play.',
+    description: 'Downloads the components your settings need, such as FSR, before you play.',
     control: 'toggle',
   },
   {
@@ -546,6 +546,12 @@ export const neuralRenderingFields = [
   'neural_rendering_preset',
 ]
 
+/** Settings that only an NVIDIA card can use. The AMD edition never shows them. */
+export const nvidiaOnlyFields = new Set([
+  ...neuralRenderingFields, 'ray_reconstruction', 'reflex', 'frame_warp', 'frame_warp_reach',
+  'dlssPreset', 'dlssInt8', 'useMfgUnlocker', 'mfgUnlocker',
+])
+
 export const upscalingTabFields: string[] = [
   'upscaler',
   'upscaler_mode',
@@ -620,7 +626,7 @@ export const friendlyDescriptions: Record<string, string> = {
   upscaler_sharpening: '',
   upscaler_sharpener: 'RCAS looks natural, CAS (DLSS) boosts detail, NIS sharpens edges.',
   frame_generation: 'Adds extra frames for smoother motion.',
-  frame_generator: 'DLSS needs an RTX card. FSR works on most GPUs.',
+  frame_generator: 'Which technology generates the frames. Auto uses FSR.',
   reflex: 'Lowers input lag. Boost keeps GPU clocks high.',
   frame_warp: 'Experimental RTX camera warp for snappier aim. Needs an upscaler.',
   frame_warp_reach: 'Max camera shift per frame. Above 1.9 deg may blur screen edges.',
@@ -716,7 +722,6 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
   upscaler: [
     { value: 'default', label: 'Auto' },
     { value: 'off', label: 'Game Default (TAAU)' },
-    { value: 'dlss', label: 'DLSS' },
     { value: 'fsr', label: 'FSR' },
     { value: 'xess', label: 'XeSS' },
   ],
@@ -787,7 +792,6 @@ export const segmentedTitleControls: Record<string, SegmentedOption[]> = {
   ],
   frame_generator: [
     { value: 'default', label: 'Auto' },
-    { value: 'dlss', label: 'DLSS' },
     { value: 'fsr', label: 'FSR' },
     { value: 'xess', label: 'XeSS' },
   ],
@@ -849,21 +853,15 @@ export const advancedGroups = [
 export const runtimeHighlights: Record<string, string> = {
   agility: 'Core D3D12',
   sdl: 'Window & Input',
-  dlss: 'RTX Upscaling',
-  'dlss-rr': 'RTX Ray Reconstruction',
-  'dlss-latewarp': 'RTX Reflex 2 Frame Warp',
-  'dlss-int8': 'RTX 20/30 INT8 Acceleration',
   fsr: 'Universal FSR',
   xess: 'Intel XeSS SR + FG',
-  streamline: 'DLSS Frame Gen + Reflex',
-  mfg: 'RTX 20/30/40 DLSS FG Unlocker',
 }
 
 /* Crisp 1.5px stroke monochrome SVG icons (100% inline, CSP 'self' compliant) */
 export const icons = {
   mods: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5h2.2a1.4 1.4 0 1 1 2.6 0H10v2.3a1.4 1.4 0 1 1 0 2.6V13H3V5.5Z"/></svg>`,
   setup: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.8 13.2 4v3.6c0 3.1-2.2 5.6-5.2 6.6-3-1-5.2-3.5-5.2-6.6V4L8 1.8Z"/><path d="m5.6 8 1.7 1.7 3.2-3.4"/></svg>`,
-  brand: `<svg viewBox="588 545 360 363" aria-hidden="true"><g fill="var(--accent, #ff7412)"><mask id="h5mini" maskUnits="userSpaceOnUse" x="588" y="545" width="360" height="363"><rect x="588" y="545" width="360" height="363" fill="white"/><path fill="black" d="M622 644Q615 621 636 621H690Q708 621 715 640L766 780L825 655Q852 585 916 612Q929 619 922 632Q858 618 835 671Q882 637 907 666Q868 655 814 716Q865 681 893 696Q853 696 798 766Q830 734 875 732L818 841Q807 861 790 861H749Q721 861 708 831Z"/></mask><path mask="url(#h5mini)" d="M588 630Q588 545 673 545H863Q948 545 948 630V823Q948 908 863 908H673Q588 908 588 823Z"/></g></svg>`,
+  brand: `<svg viewBox="588 545 360 363" aria-hidden="true"><g fill="var(--accent, #ff4b52)"><mask id="h5mini" maskUnits="userSpaceOnUse" x="588" y="545" width="360" height="363"><rect x="588" y="545" width="360" height="363" fill="white"/><path fill="black" d="M622 644Q615 621 636 621H690Q708 621 715 640L766 780L825 655Q852 585 916 612Q929 619 922 632Q858 618 835 671Q882 637 907 666Q868 655 814 716Q865 681 893 696Q853 696 798 766Q830 734 875 732L818 841Q807 861 790 861H749Q721 861 708 831Z"/></mask><path mask="url(#h5mini)" d="M588 630Q588 545 673 545H863Q948 545 948 630V823Q948 908 863 908H673Q588 908 588 823Z"/></g></svg>`,
   play: `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.2 2.8a.6.6 0 0 1 .9-.52l8.1 4.8a.6.6 0 0 1 0 1.04l-8.1 4.8a.6.6 0 0 1-.9-.52V2.8Z"/></svg>`,
   stop: `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="1.2"/></svg>`,
   shaders: `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2 13.5 5.4v5.2L8 13.8 2.5 10.6V5.4L8 2.2Z"/><path d="M2.5 5.4 8 8.6l5.5-3.2M8 8.6v5.2"/></svg>`,

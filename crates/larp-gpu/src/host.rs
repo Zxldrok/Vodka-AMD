@@ -3495,14 +3495,13 @@ pub(crate) const HITCH_PREP: usize = 2;
 pub(crate) const HITCH_PRE_PREP: usize = 3;
 pub(crate) const HITCH_GPU_WAIT: usize = 4;
 pub(crate) const HITCH_THIN_WAIT: usize = 5;
-pub(crate) const HITCH_REFLEX: usize = 6;
-pub(crate) const HITCH_FRAME_WAIT: usize = 7;
-pub(crate) const HITCH_HEAPFEED: usize = 8;
-pub(crate) const HITCH_PSO_WAIT: usize = 9;
+pub(crate) const HITCH_FRAME_WAIT: usize = 6;
+pub(crate) const HITCH_HEAPFEED: usize = 7;
+pub(crate) const HITCH_PSO_WAIT: usize = 8;
 /// Aggregate CPU residency fence waits, charged to the frame where each completes.
-pub(crate) const HITCH_RESIDENCY: usize = 10;
-pub(crate) const HITCH_ADAPTIVE_WAIT: usize = 11;
-static HITCH_US: [std::sync::atomic::AtomicU64; 12] = [const { std::sync::atomic::AtomicU64::new(0) }; 12];
+pub(crate) const HITCH_RESIDENCY: usize = 9;
+pub(crate) const HITCH_ADAPTIVE_WAIT: usize = 10;
+static HITCH_US: [std::sync::atomic::AtomicU64; 11] = [const { std::sync::atomic::AtomicU64::new(0) }; 11];
 static HITCH_DRAWN_PREV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static HITCH_CARD_COPIES_PREV: AtomicU64 = AtomicU64::new(0);
 static HITCH_CARD_BARRIERS_PREV: AtomicU64 = AtomicU64::new(0);
@@ -3520,8 +3519,6 @@ pub(crate) fn inline_card_barriers() -> u64 {
     INLINE_CARD_BARRIERS.load(Ordering::Relaxed)
 }
 
-/// Counted with the reports off too: [`crate::reflex::frame_load`] reads
-/// the frame's waits.
 #[inline]
 pub(crate) fn note_hitch_us(slot: usize, us: u64) {
     if us > 0 {
@@ -3713,12 +3710,6 @@ fn report_failure(host: Option<&Host>, mut text: String, removed: bool) -> ! {
         }
     }
     tracing::error!("{text}");
-    // The card driver's dump of the fault, if Aftermath is on: written by
-    // a thread of the driver's, which the end of the process would cut off.
-    #[cfg(feature = "aftermath")]
-    if removed {
-        crate::aftermath::wait_dump();
-    }
     // vkd3d-proton marks the device removed before it writes its fault
     // report (up to 5 s to see the loss, 1 s for the driver's report: its
     // `device.c`, `d3d12_device_report_fault`); ending the process at once
@@ -3790,9 +3781,6 @@ enum HostUse {
 }
 
 impl HostUse {
-    fn needs_streamline(self, xess_fg: bool, dlss_fg_asked: bool) -> bool {
-        self == Self::Gameplay && !xess_fg && dlss_fg_asked
-    }
 }
 
 #[test]
@@ -3812,17 +3800,6 @@ fn selected_driver_labels_preserve_raw_umd_and_adapter_identity() {
     a.AdapterLuid.LowPart = 9;
     assert_eq!(adapter_luid(&a), "ffffffff:00000009");
     assert_ne!(adapter_luid(&a), adapter_luid(&b));
-}
-
-#[test]
-fn streamline_requires_a_request_and_a_compatible_gameplay_device() {
-    assert!(HostUse::Gameplay.needs_streamline(false, true));
-    assert!(!HostUse::Gameplay.needs_streamline(false, false));
-    for asked in [false, true] {
-        assert!(!HostUse::Gameplay.needs_streamline(true, asked));
-        assert!(!HostUse::ShaderPreparation.needs_streamline(false, asked));
-        assert!(!HostUse::ShaderPreparation.needs_streamline(true, asked));
-    }
 }
 
 /// Offline commands own their process. Select the same device before probing
@@ -4046,7 +4023,7 @@ fn select_device(usage: HostUse) -> Result<SelectedDevice, DeviceFailure> {
 
     let mut last_error = None;
     let usable = adapters.into_iter().filter_map(|(adapter, desc)| {
-        match checked_device(&adapter, desc.VendorId, usage) {
+        match checked_device(&adapter) {
             Ok((device, integrated)) => Some(((device, adapter, desc), integrated)),
             Err(error) => {
                 tracing::warn!(vendor = desc.VendorId, device = desc.DeviceId, attempted_luid = %adapter_luid(&desc),
@@ -4088,22 +4065,7 @@ fn hybrid_adapter_selection_prefers_discrete_and_preserves_dxgi_order() {
 
 fn checked_device(
     adapter: &IDXGIAdapter1,
-    vendor: u32,
-    usage: HostUse,
 ) -> Result<(ID3D12Device, bool), DeviceFailure> {
-    if crate::vendor::Vendor::from(vendor) == crate::vendor::Vendor::Nvidia {
-        // NVIDIA's interposers and profile must be ready before its device.
-        static PREPARE: std::sync::Once = std::sync::Once::new();
-        PREPARE.call_once(|| {
-            if usage == HostUse::Gameplay {
-                crate::streamline::load_mfg_unlocker();
-                crate::streamline::load_dlss_int8();
-            }
-            #[cfg(feature = "aftermath")]
-            crate::aftermath::enable();
-            crate::nvprofile::apply();
-        });
-    }
     // SAFETY: a hardware adapter and feature buffers of the indicated sizes.
     unsafe {
         let mut device: Option<ID3D12Device> = None;
@@ -4156,7 +4118,7 @@ pub(crate) fn amd_test_device() -> windows::core::Result<ID3D12Device> {
                 desc.AdapterLuid
             );
             let (device, integrated) =
-                checked_device(&adapter, desc.VendorId, HostUse::ShaderPreparation).map_err(|e| e.error)?;
+                checked_device(&adapter).map_err(|e| e.error)?;
             assert_eq!(device.GetAdapterLuid(), desc.AdapterLuid);
             let mut arch = D3D12_FEATURE_DATA_ARCHITECTURE1::default();
             let mut rt = D3D12_FEATURE_DATA_D3D12_OPTIONS5::default();
@@ -4422,17 +4384,6 @@ fn create(
         }
         if let Some(max) = wave {
             tracing::info!(min = o1.WaveLaneCountMin, max, "host device: wave lanes");
-        }
-        if policy.vendor == crate::vendor::Vendor::Nvidia {
-            let xess_fg = crate::xefg::on();
-            let requested = crate::dlssfg::dlss_asked_at_start() || crate::streamline::preload_requested();
-            if usage.needs_streamline(xess_fg, requested) {
-                crate::streamline::init(&device);
-            } else if usage == HostUse::Gameplay && !xess_fg {
-                crate::streamline::skip_for_fg_off();
-            }
-            #[cfg(feature = "aftermath")]
-            crate::aftermath::initialize(&device);
         }
         // Keep preparation and warmup at driver defaults. See apply_background_mode.
         let messages = debug
@@ -6396,24 +6347,14 @@ pub(crate) fn heap_kind(resource: &ID3D12Resource) -> String {
 }
 
 /// Whether host objects are named: with device-removed data on, whose
-/// report names the allocations a page fault hit; with NVIDIA's Aftermath
-/// on (`crate::aftermath`, a build with the `aftermath` feature), whose dump names the resource a faulting
-/// address lay in, alive or destroyed; or with `LARP_NAME_OBJECTS` set
-/// (in every build), for a report taken outside the program: the same dump
-/// through Nsight's crash-dump monitor (under vkd3d-proton the names reach
-/// the driver only with `debug_utils` in `VKD3D_CONFIG`).
-/// `crate::aftermath::wanted`, in a build with the `aftermath` feature.
-fn aftermath_wanted() -> bool {
-    #[cfg(feature = "aftermath")]
-    return crate::aftermath::wanted();
-    #[cfg(not(feature = "aftermath"))]
-    false
-}
-
+/// report names the allocations a page fault hit; or with `LARP_NAME_OBJECTS`
+/// set (in every build), for a report taken outside the program (under
+/// vkd3d-proton the names reach the driver only with `debug_utils` in
+/// `VKD3D_CONFIG`).
 pub(crate) fn names_on() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        dred_hw_on() || aftermath_wanted() || std::env::var_os("LARP_NAME_OBJECTS").is_some()
+        dred_hw_on() || std::env::var_os("LARP_NAME_OBJECTS").is_some()
     })
 }
 
@@ -16751,7 +16692,7 @@ impl Host {
 
     /// [`Host::run_own`] for a list of the layer's that reads the picture
     /// the title presents and what the title's lists made for it (on
-    /// either host queue), and writes only private textures (`crate::dlss::nr`,
+    /// either host queue), and writes only private textures (`crate::sharpen`,
     /// `crate::color_filter`).
     /// Neither is a flight's, so the cross-queue tracking does not see
     /// them: the graphics queue goes behind every compute flight in the
@@ -21453,12 +21394,7 @@ fn parse_swapchain_buffers(raw: Option<&str>) -> u32 {
 
 fn buffers() -> u32 {
     static NATIVE: OnceLock<u32> = OnceLock::new();
-    if !crate::xefg::on() && crate::streamline::active() {
-        // Preserve RTX 50 flip metering and the existing Streamline diagnostic override.
-        crate::streamline::buffers()
-    } else {
-        *NATIVE.get_or_init(|| parse_swapchain_buffers(std::env::var("LARP_SWAPCHAIN_BUFFERS").ok().as_deref()))
-    }
+    *NATIVE.get_or_init(|| parse_swapchain_buffers(std::env::var("LARP_SWAPCHAIN_BUFFERS").ok().as_deref()))
 }
 
 /// Effective swap-chain buffer depth shared with descriptor retirement and
@@ -21506,24 +21442,9 @@ pub(crate) fn vsync_requested() -> bool {
 
 /// Resolved `(sync_interval, flags)` for `IDXGISwapChain::Present`.
 /// With `LARP_VSYNC=1`, the base interval is one (extended for native
-/// divisor caps by `present_vblanks`) on plain/FSR/XeSS paths and on
-/// Streamline DLSS-G when `is_vsync_support_available` is supported (falling
-/// back to `Present(0, 0)` if Streamline explicitly reports VSync unsupported).
+/// divisor caps by `present_vblanks`).
 pub(crate) fn present_params() -> (u32, DXGI_PRESENT) {
     if vsync_requested() {
-        if crate::streamline::active()
-            && crate::dlssfg::dlss_wanted()
-            && crate::streamline::dlssg_vsync_supported() == Some(false)
-        {
-            static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-            if !SAID.swap(true, Ordering::Relaxed) {
-                tracing::warn!(
-                    "VSync: Streamline reports DLSS-G VSync unavailable on this driver/display \
-                     (is_vsync_support_available=false); falling back to sync_interval=0 without tearing"
-                );
-            }
-            return (0, DXGI_PRESENT(0));
-        }
         return (1, DXGI_PRESENT(0));
     }
     (0, present_flags())
@@ -21535,7 +21456,6 @@ fn present_vblanks(hwnd: HWND, sync: u32, flags: DXGI_PRESENT, generating: bool)
         // ALLOW_TEARING on the chain is a capability. Only the Present flags enable it.
         tearing: flags.contains(DXGI_PRESENT_ALLOW_TEARING),
         generating: generating || !frame_generation_off(),
-        warping: crate::framewarp::active(),
         cap_pacing: !crate::frame::adaptive_holding(),
     };
     let interval = std::time::Duration::from_micros(u64::from(crate::frame::interval_us()));
@@ -21583,11 +21503,9 @@ fn parse_present_max_inflight(value: &str) -> usize {
     }
 }
 
-fn paced_in_flight(explicit: Option<usize>, streamline: bool, fg_off: bool, reflex_frame: u64, asked: u32) -> usize {
+fn paced_in_flight(explicit: Option<usize>, fg_off: bool, asked: u32) -> usize {
     // One queue and one wait. An explicit zero still disables the limit.
-    explicit.unwrap_or_else(|| {
-        if !streamline && fg_off && reflex_frame == 0 { asked.saturating_sub(2) as usize } else { 0 }
-    })
+    explicit.unwrap_or_else(|| if fg_off { asked.saturating_sub(2) as usize } else { 0 })
 }
 
 fn present_max_inflight() -> usize {
@@ -21595,7 +21513,7 @@ fn present_max_inflight() -> usize {
     let explicit = *LIMIT.get_or_init(|| {
         std::env::var_os("LARP_PRESENT_MAX_INFLIGHT").map(|value| parse_present_max_inflight(&value.to_string_lossy()))
     });
-    paced_in_flight(explicit, crate::streamline::active(), frame_generation_off(), crate::reflex::presenting_frame(), buffers())
+    paced_in_flight(explicit, frame_generation_off(), buffers())
 }
 
 #[test]
@@ -21621,13 +21539,11 @@ fn native_pacing_follows_effective_generator_availability() {
 #[test]
 fn present_max_inflight_overrides_the_native_pacing_default() {
     for asked in 2..=4 {
-        assert_eq!(paced_in_flight(None, false, true, 0, asked), (asked - 2) as usize);
-        for (sl, off, frame) in [(true, true, 0), (false, false, 0), (false, true, 42)] {
-            assert_eq!(paced_in_flight(None, sl, off, frame, asked), 0);
-            assert_eq!(paced_in_flight(Some(3), sl, off, frame, asked), 3);
-        }
-        assert_eq!(paced_in_flight(Some(0), false, true, 0, asked), 0);
-        assert_eq!(paced_in_flight(Some(4), false, true, 0, asked), 4);
+        assert_eq!(paced_in_flight(None, true, asked), (asked - 2) as usize);
+        assert_eq!(paced_in_flight(None, false, asked), 0);
+        assert_eq!(paced_in_flight(Some(3), false, asked), 3);
+        assert_eq!(paced_in_flight(Some(0), true, asked), 0);
+        assert_eq!(paced_in_flight(Some(4), true, asked), 4);
     }
 }
 
@@ -21934,7 +21850,6 @@ impl Meter {
     fn frame(&mut self, hwnd: HWND) {
         let now = std::time::Instant::now();
         let h_us = HITCH_US.each_ref().map(|c| c.swap(0, Ordering::Relaxed));
-        let paced_us = crate::frame::take_paced_us(h_us[HITCH_FRAME_WAIT]);
         #[cfg(feature = "diagnostics")]
         let fence_waits = crate::fence::waits::drain();
         let detail = hitch_detail::enabled().map(|t| t.take());
@@ -21958,11 +21873,6 @@ impl Meter {
             let dt_us = (now - before).as_micros().min(u128::from(u32::MAX)) as u32;
             self.intervals.push(dt_us);
             self.adaptive_wait_us += h_us[HITCH_ADAPTIVE_WAIT];
-            crate::reflex::frame_load(crate::reflex::Load {
-                gpu_wait_us: h_us[HITCH_GPU_WAIT],
-                present_us: h_us[HITCH_PRESENT],
-                paced_us,
-            });
             if thresh > 0 && u64::from(dt_us) >= thresh && !crate::pipeline::startup_active() {
                 let (recovers, wait_us) = FRAME_BATCH_STATS.get().map_or((0, 0), |take| take());
                 // Samples overlap across workers and nested waits. They
@@ -21975,7 +21885,6 @@ impl Meter {
                     pre_prep_ms = format_args!("{:.1}", h_us[HITCH_PRE_PREP] as f64 / 1e3),
                     gpu_wait_ms = format_args!("{:.1}", h_us[HITCH_GPU_WAIT] as f64 / 1e3),
                     thin_wait_ms = format_args!("{:.1}", h_us[HITCH_THIN_WAIT] as f64 / 1e3),
-                    reflex_ms = format_args!("{:.1}", h_us[HITCH_REFLEX] as f64 / 1e3),
                     frame_wait_ms = format_args!("{:.1}", h_us[HITCH_FRAME_WAIT] as f64 / 1e3),
                     pace_wait_ms = (h_us[HITCH_ADAPTIVE_WAIT] != 0).then_some(h_us[HITCH_ADAPTIVE_WAIT] as f64 / 1e3),
                     heapfeed_ms = format_args!("{:.1}", h_us[HITCH_HEAPFEED] as f64 / 1e3),
@@ -22252,7 +22161,6 @@ impl Meter {
             self.logged = std::time::Instant::now();
             self.intervals_line();
             crate::submitahead::line(frames);
-            crate::reflex::line();
             #[cfg(feature = "diagnostics")]
             crate::descriptor::makings_line();
             #[cfg(feature = "diagnostics")]
@@ -22505,7 +22413,6 @@ impl Host {
             // releases the old back buffers (`self.presenter` is locked).
             invalidate_target_views();
             crate::dlssfg::before_resize();
-            crate::framewarp::before_resize();
             // SAFETY: no back buffer is held; every submission was waited for.
             let resized = unsafe {
                 p.swap_chain
@@ -22544,11 +22451,9 @@ impl Host {
                 }
             }
         }
-        // Select one scene for generation, both warp paths, readbacks and direct
+        // Select one scene for generation, readbacks and direct
         // presentation. The title keeps its unmodified image and temporal history.
-        let enhanced = crate::dlss::nr::present(self, shown, size, format);
-        let corrected = p.filter.present(self, enhanced.as_deref().unwrap_or(shown), size, format);
-        let selected = corrected.or(enhanced);
+        let selected = p.filter.present(self, shown, size, format);
         let shown = selected.as_deref().unwrap_or(shown);
         let texture = &shown.texture;
         // Frame generation shows the frame itself, behind the frames it
@@ -22559,7 +22464,6 @@ impl Host {
         let laid: Vec<crate::dlssfg::Over> = over.iter().map(|plane| (plane.0, plane.1)).collect();
         let xefg = crate::xefg::presents();
         crate::sharpen::trim_disabled();
-        crate::framewarp::trim_disabled();
         let dlssfg_t0 = std::time::Instant::now();
         let dlssfg_presented = !xefg && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, size, size, format, read_now);
         note_hitch_us(HITCH_DLSSFG, dlssfg_t0.elapsed().as_micros() as u64);
@@ -22619,32 +22523,6 @@ impl Host {
                 *state = next;
             };
             to(&mut state, D3D12_RESOURCE_STATE_COPY_DEST);
-            // Experimental native Frame Warp: runs strictly on the HUDless 3D
-            // scene before `planes::record` and `overlay::record` composite the
-            // HUD/UI unwarped on top.
-            let sl_warped = crate::dlssfg::take_streamline_warped();
-            let direct_warped = if sl_warped.is_none() && !xefg && crate::framewarp::active() {
-                let inputs = crate::dlssfg::take_for_framewarp();
-                crate::framewarp::direct_inputs(drawn, inputs).and_then(|fw_in| {
-                    let mut work = crate::framewarp::WarpWork::default();
-                    let target = crate::framewarp::record_warp(
-                        self,
-                        list,
-                        shown,
-                        size,
-                        format,
-                        &fw_in,
-                        crate::framewarp::WarpPath::Direct,
-                        &mut work,
-                    );
-                    let res = target.and_then(|_| work.output.clone());
-                    copy.hold(Box::new((fw_in.depth, work)));
-                    res
-                })
-            } else {
-                None
-            };
-            let copy_src = sl_warped.as_ref().or(direct_warped.as_ref()).unwrap_or(texture);
             let (mut read, mut unread) = crate::barriers::bracket(shown, crate::barriers::ACCESS_COPY_SOURCE);
             for plane in &over {
                 let (there, from) = crate::barriers::bracket(plane.0, crate::barriers::ACCESS_SHADER_RESOURCE);
@@ -22652,10 +22530,7 @@ impl Host {
                 unread.extend(from);
             }
             crate::barriers::record_textures(list, &read);
-            list.CopyResource(&back, copy_src);
-            if let Some(ref w) = sl_warped {
-                copy.hold(Box::new(w.clone()));
-            }
+            list.CopyResource(&back, texture);
             if xefg {
                 if let Some(inputs) = crate::xefg::tag(list, texture, D3D12_RESOURCE_STATE_COPY_SOURCE, [width, height]) {
                     copy.hold(Box::new(inputs));
@@ -22735,14 +22610,11 @@ impl Host {
                 let (base, flags) = present_params();
                 let held = present_vblanks(p.hwnd, base, flags, xefg);
                 let sync_interval = vblanks::effective_sync(base, held);
-                let reflex_frame = crate::reflex::presenting_frame();
                 let present_t0 = std::time::Instant::now();
-                crate::reflex::present_call_begin(reflex_frame);
                 let hr = {
                     let _guard = self.present_lock.lock().unwrap_or_else(|e| e.into_inner());
                     p.swap_chain.Present(sync_interval, flags)
                 };
-                crate::reflex::present_call_end(reflex_frame);
                 presented(hr);
                 note_hitch_us(HITCH_PRESENT, present_t0.elapsed().as_micros() as u64);
                 if held > 1 && hr.0 == 0 && !crate::frame::adaptive_holding() {
@@ -22763,12 +22635,6 @@ impl Host {
         }
     }
 
-    /// Graphics queue timestamp frequency in Hz for GPU timing passes (`framewarp`).
-    pub(crate) fn graphics_timestamp_frequency(&self) -> Option<u64> {
-        // SAFETY: live graphics command queue.
-        unsafe { self.queues[crate::queues::GRAPHICS].GetTimestampFrequency().ok() }.filter(|&f| f > 0)
-    }
-
     fn presenter(
         &self,
         width: u32,
@@ -22782,18 +22648,10 @@ impl Host {
         self.log_video_memory("right before the swap chain is made");
         // SAFETY: plain object creation for our window.
         unsafe {
-            let mut factory: IDXGIFactory2 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))?;
+            let factory: IDXGIFactory2 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))?;
             // Adapted from readmet3xt-lab/Beer-by-Foxhound b001b2f (GPL-3.0-or-later).
-            // Streamline's proxy may accept the association without forwarding it.
             #[cfg(windows)]
             let plain = factory.clone();
-            // Intel's XeSS frame generation swap chain when requested (`LARP_XESS_FG=2..4`);
-            // otherwise Streamline's factory proxy, else our plain swap chain.
-            if !crate::xefg::on() {
-                if let Some(proxy) = crate::streamline::upgrade_factory(&factory) {
-                    factory = proxy;
-                }
-            }
             // Presents that the screen's refresh does not hold, where the
             // system has them ([`TEARING`]).
             let mut tearing = windows::core::BOOL(0);
@@ -22843,16 +22701,6 @@ impl Host {
                 Flags: swap_chain_flags().0 as u32,
                 ..Default::default()
             };
-            if crate::dlssfg::dlss_wanted() {
-                static CHECK_RTSS: std::sync::Once = std::sync::Once::new();
-                CHECK_RTSS.call_once(|| {
-                    if GetModuleHandleW(w!("RTSSHooks64.dll")).is_ok() {
-                        tracing::warn!(
-                            "RTSSHooks64.dll is loaded with DLSS Frame Generation. If the game crashes, close RTSS or set Application detection level to None for vodka.exe and restart the game."
-                        );
-                    }
-                });
-            }
             let swap_chain = if let Some(intel) =
                 crate::xefg::swap_chain(&factory, &self.device, &self.queues[crate::queues::GRAPHICS], hwnd, &desc)
             {
@@ -23210,11 +23058,6 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
 }
 
 static LAST_PRESENT_ACCEPTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
-
-/// Whether the preceding swap-chain `Present` plainly succeeded (`S_OK`).
-pub(crate) fn last_present_accepted() -> bool {
-    LAST_PRESENT_ACCEPTED.load(Ordering::Relaxed)
-}
 
 /// The result of a swap chain's Present: one other than plain success is
 /// said once for each result, since a swap chain that shows nothing says

@@ -50,7 +50,7 @@ const fn group(title: &'static str, items: &'static [Item]) -> Group {
 
 pub(super) fn groups(tab: Tab) -> &'static [Group] {
     match tab {
-        Tab::Graphics => &[IMAGE, SMOOTHNESS, DETAIL, EFFECTS, EXPERIMENTAL],
+        Tab::Graphics => &[IMAGE, SMOOTHNESS, DETAIL, EFFECTS],
         Tab::Display => &[SCREEN, BRIGHTNESS, CAMERA, OVERLAYS],
         Tab::Controls => CONTROLS,
         Tab::KeyBindings => BINDINGS,
@@ -181,7 +181,7 @@ macro_rules! options {
 options! {
     IMAGE("Image quality") {
         "upscaler" => row("Upscaling",
-            "Rebuilds a sharp image from fewer pixels. TAAU is the game's own upscaler. DLSS needs an RTX GPU."),
+            "Rebuilds a sharp image from fewer pixels. TAAU is the game's own upscaler. FSR is made for Radeon cards."),
         "upscaler_mode" => row("Upscaling mode",
             "Lower modes render fewer pixels for more FPS. Native renders at full resolution.")
             .when(|v| v("upscaler") > 0.0),
@@ -189,24 +189,16 @@ options! {
             "Raise it for crisper detail. Too high adds bright halos around edges.")
             .slider().when(|v| v("upscaler") > 0.0),
         "upscaler_sharpener" => row("Sharpening filter",
-            "RCAS and NIS work with DLSS and FSR. CAS needs DLSS.")
+            "RCAS is AMD's own filter. NIS is an alternative. Both work with FSR.")
             .when(|v| v("upscaler") > 0.0 && v("upscaler_sharpening") > 0.0),
-        "ray_reconstruction" => row("Ray Reconstruction",
-            "Uses DLSS to clean up noise in ray-traced reflections and shadows. Uses more VRAM."),
     }
     SMOOTHNESS("Smoothness and response") {
         "frame_generation" => row("Frame generation",
-            "Adds frames for smoother motion. Needs DLSS, FSR or XeSS upscaling. It adds input delay, so turn it on \
+            "Adds frames for smoother motion. Needs FSR or XeSS upscaling. It adds input delay, so turn it on \
              when the game already runs at 40 FPS or more."),
         "frame_generator" => row("Frame generation type",
-            "DLSS works on RTX 40 and 50. On RTX 20 and 30 it needs Unlock frame generation or DLSS INT8 in the \
-             launcher. FSR and XeSS give 2x on NVIDIA and AMD GPUs. XeSS applies after a restart.")
+            "FSR and XeSS both double the frame rate (2x) on Radeon cards. XeSS applies after a restart.")
             .when(|v| v("frame_generation") > 0.0),
-        "reflex" => row("NVIDIA Reflex",
-            "Makes the game react faster to your input. Boost also keeps the GPU clock high, which uses more power."),
-        "frame_warp" => row("Reflex Frame Warp",
-            "Experimental. Shifts each frame to your latest aim. Needs an RTX GPU and an upscaler. Works with DLSS \
-             frame generation or with frame generation off."),
         "frame_pacing" => row("Smooth frame pacing",
             "Keeps frames evenly spaced when the game runs below the frame rate limit. May add a little input delay."),
     }
@@ -242,38 +234,6 @@ options! {
         "heat_haze" => row("Heat haze", "Shimmer above hot roads and engines."),
         "rain_fix" => row("Rain fix",
             "Brings back missing rain in free roam. Missions and cutscenes keep their own rain."),
-    }
-    EXPERIMENTAL("Experimental") {
-        "neural_rendering" => row("Neural Rendering",
-            "DLSS 5 lighting for RTX GPUs. Needs Windows and an upscaler. Uses a lot of GPU power and VRAM. \
-             Download the runtimes on the launcher's System page first."),
-        "neural_rendering_scale" => row("Neural Rendering resolution",
-            "Lower values reduce GPU work and soften fine detail. Your display resolution stays the same.")
-            .slider().when(|v| v("neural_rendering") > 0.0),
-        "neural_rendering_passes" => row("Neural Rendering passes",
-            "Extra passes cost GPU time and VRAM. Cards with 8 GB or low available memory run at 1x even when you choose 2x or 3x.")
-            .when(|v| v("neural_rendering") > 0.0),
-        "neural_rendering_style" => row("Neural Rendering style",
-            "Natural keeps the game's exposure and colours. Standard and cinematic add stronger contrast and shadow darkening.")
-            .when(|v| v("neural_rendering") > 0.0),
-        "neural_rendering_strength" => row("Neural Rendering strength",
-            "Blends the neural picture with the game's own picture in linear light. Lower values keep more of the original lighting.")
-            .slider().when(|v| v("neural_rendering") > 0.0),
-        "neural_rendering_detail" => row("Neural Rendering detail",
-            "Fine surface detail and micro-contrast added by DLSS 5. Lower values reduce sharpening without lowering resolution.")
-            .slider().when(|v| v("neural_rendering") > 0.0),
-        "neural_rendering_local_tone" => row("Neural Rendering local tone",
-            "Local contrast and tone mapping strength applied by DLSS 5 (default 0%). Updates live without recreating the model.")
-            .slider().when(|v| v("neural_rendering") > 0.0),
-        "neural_rendering_skin_detail" => row("Neural Rendering skin detail",
-            "Detail strength on character skin: Auto follows the model default, or set 0% to 100% live without recreating the model.")
-            .when(|v| v("neural_rendering") > 0.0),
-        "neural_rendering_auto_mask" => row("Neural Rendering auto mask",
-            "Lets DLSS 5 automatically mask characters and foreground elements (default on). Updates live.")
-            .when(|v| v("neural_rendering") > 0.0),
-        "neural_rendering_preset" => row("Neural Rendering preset",
-            "Model variant: Auto lets the driver choose, A is the main model, and B is the lighter, faster model.")
-            .when(|v| v("neural_rendering") > 0.0),
     }
     SCREEN("Screen") {
         "display_mode" => row("Display mode", "Alt+Enter switches between them while you play."),
@@ -335,9 +295,6 @@ options! {
             .when(|v| v("motion_blur") > 0.0),
         "motion_blur_scale" => row("Motion blur strength", "How strong the blur is.")
             .when(|v| v("motion_blur") > 0.0),
-        "frame_warp_reach" => row("Frame Warp reach",
-            "The most Frame Warp can turn the view in one frame. Above 1.9° the screen edges can blur.")
-            .when(|v| v("frame_warp") > 0.0),
         "sync_interval" => row("Sync interval",
             "How many display refreshes each frame lasts. Only sets the frame rate when the game's limit is zero."),
     }
@@ -513,16 +470,13 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
         },
         ("resolution", _) => return text.replace('x', "×").into(),
         ("hdr_peak_brightness" | "hdr_paper_white", _) => return format!("{text} nits").into(),
-        ("first_person_fov" | "frame_warp_reach", _) => return format!("{text}°").into(),
-        (_, "dlss") => "DLSS",
+        ("first_person_fov", _) => return format!("{text}°").into(),
         (_, "fsr") => "FSR",
         (_, "xess") => "XeSS",
         (_, "rcas") => "RCAS",
-        (_, "cas") => "CAS",
         (_, "nis") => "NIS",
         (_, "off") => "Off",
         (_, "on") => "On",
-        (_, "boost") => "Boost",
         (_, "full") => "Full",
         ("texture_sharpness", "sharp") => "Sharp",
         ("texture_sharpness", "soft") => "Soft",
@@ -534,9 +488,6 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
         (_, "ultra performance") => "Ultra performance",
         (_, "borderless") => "Borderless",
         (_, "windowed") => "Windowed",
-        ("neural_rendering_style", "natural") => "Natural",
-        ("neural_rendering_style", "standard") => "Standard",
-        ("neural_rendering_style", "cinematic") => "Cinematic",
         (_, "linear") => "Linear",
         (_, "quadratic") => "Quadratic",
         (_, "auto") => "Auto",
@@ -560,7 +511,7 @@ pub(super) fn kind(def: &Setting) -> Kind {
 pub(super) fn order(def: &Setting) -> Vec<usize> {
     let mut indices: Vec<_> = (0..def.choices.len()).collect();
     // Identifiers follow launcher order, not numeric magnitude.
-    if matches!(def.key, "neural_rendering_style" | "panel_key") {
+    if def.key == "panel_key" {
         return indices;
     }
     indices.sort_unstable_by(|&a, &b| def.choices[a].value.total_cmp(&def.choices[b].value));
@@ -652,12 +603,6 @@ mod tests {
         assert_eq!(steps("upscaler_mode"), [
             "Ultra performance", "Performance", "Balanced", "Quality", "Ultra quality", "Native",
         ]);
-        assert_eq!(steps("neural_rendering_scale"), ["25%", "50%", "75%", "100%"]);
-        assert_eq!(steps("neural_rendering_passes"), ["1x", "2x", "3x"]);
-        assert_eq!(steps("neural_rendering_style"), ["Natural", "Standard", "Cinematic"]);
-        assert_eq!(steps("neural_rendering_strength"), ["20%", "40%", "60%", "80%", "100%"]);
-        assert_eq!(steps("neural_rendering_skin_detail"), ["Auto", "0%", "25%", "50%", "75%", "100%"]);
-        assert_eq!(steps("neural_rendering_auto_mask"), ["Off", "On"]);
         assert_eq!(steps("panel_key"), [
             "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F11", "F12", "Insert",
             "Home", "End", "Page Up", "Page Down", "Pause", "Scroll Lock", "Print Screen", "Off",
@@ -671,10 +616,6 @@ mod tests {
 
     #[test]
     fn visibility_follows_effective_values() {
-        for def in definitions().filter(|d| d.key.starts_with("neural_rendering_")) {
-            assert!(!relevant(def.key, &|_| 0.0), "{}", def.key);
-            assert!(relevant(def.key, &|key| if key == "neural_rendering" { 1.0 } else { 0.0 }), "{}", def.key);
-        }
         for (key, parent, shown_when_on) in [
             ("upscaler_mode", "upscaler", true),
             ("upscaler_sharpening", "upscaler", true),
@@ -688,7 +629,6 @@ mod tests {
             ("first_person_fov", "first_person", true),
             ("motion_blur_limit", "motion_blur", true),
             ("motion_blur_scale", "motion_blur", true),
-            ("frame_warp_reach", "frame_warp", true),
         ] {
             for value in [0.0, 1.0] {
                 let shown = relevant(key, &|read| {

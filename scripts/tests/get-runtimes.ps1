@@ -65,8 +65,7 @@ try {
     Assert-Plan $plan $pair
     if (-not $plan.Contains($dest) -or (Test-Path -LiteralPath $dest)) { throw "Wrong preview destination:`n$plan" }
 
-    Assert-Plan (Invoke-RuntimeFile) @('Microsoft Direct3D', 'NVIDIA DLSS', 'NVIDIA Streamline',
-        'Universal MFG', 'AMD FidelityFX', 'Intel XeSS', 'SDL3')
+    Assert-Plan (Invoke-RuntimeFile) @('Microsoft Direct3D', 'AMD FidelityFX', 'Intel XeSS', 'SDL3')
     foreach ($bad in ',D3D12', 'D3D12,', 'D3D12,,SDL3', 'D3D12, ,SDL3') {
         $null = Invoke-RuntimeFile -Arguments @('-Components', $bad) -ExpectedError 'Empty component'
     }

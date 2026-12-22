@@ -1,5 +1,14 @@
 # Changelog
 
+## VODKA AMD 0.9.0 - First version of the fork
+
+Based on VODKA 0.9.0. The entries below describe the official version.
+
+- NVIDIA modules removed from the engine and the launcher.
+- Radeon fixes from VGLALALA/vodka-rdna.
+- Recommended settings computed from the hardware of each PC.
+- Updates come from the releases of this repository.
+
 ## 0.9.0 - Smooth frame pacing, streaming improvements, live DLSS 5 controls and lighting fixes
 
 **Upgrade from v0.8.1.** Keep your existing shader cache and let the one-time shader update finish on first launch. Unchanged translations and driver pipelines stay warm. Compared with v0.8.1, the verified shader table has updated entries for **10,906 of 25,904 programs on NVIDIA** and **35 of 25,904 per AMD profile**. Both vendors receive road-headlight and ultrawide lighting fixes. The NVIDIA total includes 10,872 programs updated for clothing flicker. Three replacement shaders also change for specular color and local shadows.

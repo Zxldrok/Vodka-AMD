@@ -37,7 +37,7 @@ function palette() {
     fg: token('--fg', '#f5f2ee'),
     muted: token('--fg-muted', '#a89f96'),
     subtle: token('--fg-subtle', '#736a62'),
-    accent: token('--accent', '#f97316'),
+    accent: token('--accent', '#ff4b52'),
     display: token('--font-display', '"Segoe UI Variable Display", "Segoe UI", sans-serif'),
     sans: token('--font-sans', '"Segoe UI", sans-serif'),
   }

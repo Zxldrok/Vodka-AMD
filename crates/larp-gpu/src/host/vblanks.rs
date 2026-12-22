@@ -16,13 +16,12 @@ pub(super) struct Presenting {
     pub vsync: bool,
     pub tearing: bool,
     pub generating: bool,
-    pub warping: bool,
     pub cap_pacing: bool,
 }
 
 impl Presenting {
     fn engaged(self) -> bool {
-        self.vsync && !self.tearing && !self.generating && !self.warping && self.cap_pacing
+        self.vsync && !self.tearing && !self.generating && self.cap_pacing
     }
 }
 
@@ -112,7 +111,6 @@ mod tests {
             vsync: true,
             tearing: false,
             generating: false,
-            warping: false,
             cap_pacing: true,
         }
     }
@@ -158,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn vsync_off_tearing_generation_warp_and_dynamic_pacing_keep_one_vblank_and_never_read_the_display()
+    fn vsync_off_tearing_generation_and_dynamic_pacing_keep_one_vblank_and_never_read_the_display()
      {
         let off = [
             Presenting {
@@ -171,10 +169,6 @@ mod tests {
             },
             Presenting {
                 generating: true,
-                ..on()
-            },
-            Presenting {
-                warping: true,
                 ..on()
             },
             Presenting {

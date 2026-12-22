@@ -239,10 +239,6 @@ pub(crate) fn installed() -> bool {
     })
 }
 
-pub(crate) fn reserves_latency() -> bool {
-    matches!(startup(), Startup::Pending | Startup::Active)
-}
-
 /// The frames shown to each of the title's while XeSS FG generates now (0: not generating).
 static SHOWN_EACH: AtomicU32 = AtomicU32::new(0);
 /// The highest multiplier Intel's SDK offers on this GPU (2x on NVIDIA/AMD),

@@ -1,4 +1,4 @@
-import { keybindGroups, neuralRenderingFields, settingsTabs } from '../../controls'
+import { keybindGroups, nvidiaOnlyFields, settingsTabs } from '../../controls'
 import type { Definition, SettingsTab } from '../../types'
 
 export type Section = { id: SettingsTab; label: string; keys: string[] }
@@ -11,12 +11,10 @@ export type Group = [string, string[]]
 export const groups: Partial<Record<SettingsTab, Group[]>> = {
   graphics: [
     ['Preset', ['preset', 'console']],
-    ['Image quality', ['upscaler', 'upscaler_mode', 'upscaler_sharpener', 'upscaler_sharpening', 'ray_reconstruction']],
-    ['Frame generation', ['frame_generation', 'frame_generator', 'useMfgUnlocker']],
-    ['Input delay', ['reflex', 'frame_warp']],
+    ['Image quality', ['upscaler', 'upscaler_mode', 'upscaler_sharpener', 'upscaler_sharpening']],
+    ['Frame generation', ['frame_generation', 'frame_generator']],
     ['Detail', ['texture_detail', 'texture_sharpness', 'anisotropic_filtering', 'full_reflections', 'draw_scale', 'crowd_density', 'traffic_density']],
     ['Effects', ['motion_blur', 'depth_of_field', 'color_filter', 'vignette', 'aim_vignette', 'dark_edges', 'heat_haze']],
-    ['Experimental', neuralRenderingFields],
   ],
   display: [
     ['Screen', ['display_mode', 'aspectRatio', 'resolution', 'ultrawide', 'noLetterbox', 'vsync', 'frame_rate', 'frame_pacing']],
@@ -40,11 +38,11 @@ export const groups: Partial<Record<SettingsTab, Group[]>> = {
     ['Folders', ['gameDir', 'larpExe', 'dataDir', 'cacheDir', 'bindings']],
   ],
   advanced: [
-    ['Rendering', ['dlssPreset', 'dlssInt8', 'frame_warp_reach', 'scaling_mode', 'taa', 'motion_blur_scale', 'motion_blur_limit']],
+    ['Rendering', ['scaling_mode', 'taa', 'motion_blur_scale', 'motion_blur_limit']],
     ['Performance', ['asyncCompute', 'subrenderWorkers', 'prepareMode', 'lazyPipelines', 'gpuCrashDiagnostics']],
     ['Memory', ['cardBudget', 'streamBudget', 'keptMipsMb', 'mipBias', 'dstorageCacheGb']],
     ['Presentation', ['allowTearing', 'sync_interval']],
-    ['Overrides', ['experimental', 'mfgUnlocker', 'shaderReplace', 'driverProfile']],
+    ['Overrides', ['experimental', 'shaderReplace']],
   ],
 }
 
@@ -56,7 +54,7 @@ export function settingsSections(definitions: Iterable<Definition>, overrides: r
   })
   return [...sections,
     { id: 'keybinds', label: 'Key bindings', keys: keybindGroups.flatMap(group => group.actions.map(action => action.key)) },
-    { id: 'experimental', label: 'Engine overrides', keys: [...definitions].filter(def => def.advanced).map(def => def.key) },
+    { id: 'experimental', label: 'Engine overrides', keys: [...definitions].filter(def => def.advanced && !nvidiaOnlyFields.has(def.key)).map(def => def.key) },
     { id: 'version', label: 'Version', keys: [] },
   ]
 }

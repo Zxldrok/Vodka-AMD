@@ -215,6 +215,7 @@ function pcNote(): string {
     ${icons.setup}
     <span>${issue ? tx('{0} · Review later in System.', t(issue.title)) : tx('PC recommendations are optional.')}</span>
     <button type="button" class="btn sm" id="review-pc" data-tab="System">${tx('Review')}</button>
+    ${state.hardware && state.settingsLoaded ? `<button type="button" class="btn sm" id="recommend" data-action="recommend">${tx('Recommended for your PC')}</button>` : ''}
   </div>`
 }
 

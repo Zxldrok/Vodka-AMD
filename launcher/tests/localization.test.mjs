@@ -716,8 +716,6 @@ function requiredMessages() {
     "Enabled in Windows settings but still inactive on this card. You may need to restart Windows.",
     "Enabled in Windows settings. The current state could not be checked.",
     "Disabled in Windows settings. The current state could not be checked.",
-    "Check pending. Recheck when the installation is no longer in use.",
-    "The driver's shader heap is raised for vodka.exe (fewer 0x887A0005 device resets).",
     "Missing shader-replace folder next to vodka.exe. Extract the full vodka-win64.zip archive (including shader-replace) into one folder.",
     "Downloading official archive",
     "Verifying archive files",
@@ -1277,10 +1275,21 @@ test('Play: the first shader scan line is not shown as raw tool output', async (
   }
 })
 
+test('Recommended settings: every reason is translated', async () => {
+  const source = read('../src/recommend.ts')
+  const reasons = [...source.matchAll(/\['([A-Z][^']+\.)'/g)].map(match => match[1])
+  assert.ok(reasons.length >= 11, String(reasons.length))
+  for (const code of languages) {
+    await setLanguage(code, null)
+    for (const reason of reasons) assert.notEqual(t(reason), reason, code + ' ' + reason)
+  }
+  await setLanguage('en', null)
+})
+
 test('Updater: a failed download is not shown as a download in progress', async () => {
   // main.rs formats the context chain as "outer: cause" in its IPC reply.
   const contexts = [...read('../src-tauri/src/updater.rs').matchAll(/\.context\("(Downloading [^"]+)"\)/g)].map(match => match[1])
-  assert.ok(contexts.includes('Downloading SHA256SUMS.txt') && contexts.includes('Downloading vodka-win64.zip'))
+  assert.ok(contexts.includes('Downloading SHA256SUMS.txt') && contexts.includes('Downloading vodka-amd-win64.zip'))
   const cause = 'error sending request for url (https://example.invalid/file)'
   for (const code of languages) {
     await setLanguage(code, null)

@@ -213,32 +213,6 @@ pub(crate) fn check_driver(facts: &Facts) -> Option<Check> {
     })
 }
 
-pub(crate) fn check_nvprofile(facts: &Facts, exe: &Path, root: &Path) -> Option<Check> {
-    if facts.vendor != 0x10de {
-        return None;
-    }
-    let result = crate::instance::probe(exe.parent()?, || {
-        command(exe).current_dir(root).arg("nvprofile").status().ok()?.code()
-    });
-    Some(match result {
-        Err(error) if error.is::<crate::instance::InstallBusy>() => Check::new(
-            "nvprofile", "NVIDIA shader cache profile", Status::Info,
-            "Check pending. Recheck when the installation is no longer in use.",
-        ),
-        other => nvprofile_check(other.ok().flatten()),
-    })
-}
-
-pub(crate) fn nvprofile_check(code: Option<i32>) -> Check {
-    let title = "NVIDIA shader cache profile";
-    match code {
-        Some(0) => Check::new("nvprofile", title, Status::Ok, "The driver's shader heap is raised for vodka.exe (fewer 0x887A0005 device resets)."),
-        Some(2) => Check::new("nvprofile", title, Status::Warn, "The driver's shader heap is at its default 512 MB: 8 GB cards can hit 0x887A0005 device resets.")
-            .fix("Apply NVIDIA profile", true, false),
-        _ => Check::new("nvprofile", title, Status::Info, "Could not be checked."),
-    }
-}
-
 // Registry value names are full executable paths. Let Windows match them
 // case-insensitively without a round trip through the console code page.
 #[cfg(windows)]
@@ -647,7 +621,6 @@ pub(crate) fn run_checks(config: &Config, root: &Path, console: &str, texture: &
         if let Some(reason) = crate::cpu::incompatibility(exe) {
             checks.push(cpu_check(reason));
         } else {
-            checks.extend(check_nvprofile(&facts, exe, root));
         }
         checks.extend(check_gpu_preference(&facts, exe));
     }
@@ -662,7 +635,6 @@ pub(crate) fn run_checks(config: &Config, root: &Path, console: &str, texture: &
 
 pub(crate) enum SetupFix<'a> {
     Hags,
-    NvProfile(&'a Path),
     GpuPref(&'a Path),
     Shaders,
 }
@@ -673,7 +645,6 @@ pub(crate) fn setup_fix<'a>(id: &str, exe: &'a Path) -> Result<SetupFix<'a>> {
         // Only through its reviewed preview (pc_setup_preview / pc_setup_apply).
         "pagefile" | "dxr" => bail!("Review this change in System first."),
         "hags" => Ok(SetupFix::Hags),
-        "nvprofile" => Ok(SetupFix::NvProfile(setup_runner(exe)?)),
         "gpupref" => Ok(SetupFix::GpuPref(setup_runner(exe)?)),
         "shaders" => Ok(SetupFix::Shaders),
         other => bail!("Nothing to apply for {other}"),
@@ -693,18 +664,6 @@ pub(crate) fn apply(id: &str, config: &Config, root: &Path) -> Result<String> {
                     .into(),
             )
         }
-        SetupFix::NvProfile(exe) => {
-            if let Some(reason) = crate::cpu::incompatibility(exe) {
-                bail!(reason);
-            }
-            if crate::process::run_nvprofile_elevated(exe, root) {
-                Ok("NVIDIA shader cache profile applied.".into())
-            } else {
-                bail!(
-                    "The NVIDIA profile was not applied (administrator approval canceled or failed)."
-                )
-            }
-        }
         SetupFix::GpuPref(exe) => {
             set_gpu_pref_high(exe).context("Windows refused the GPU preference.")?;
             Ok("vodka.exe now runs on the High performance GPU.".into())
@@ -716,19 +675,6 @@ pub(crate) fn apply(id: &str, config: &Config, root: &Path) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn busy_nvidia_profile_check_stays_visible_without_running_the_core() {
-        let temp = tempfile::tempdir().unwrap();
-        let root = temp.path();
-        let _guard = crate::instance::lock_install(root).unwrap();
-        let facts = Facts { vendor: 0x10de, ..Default::default() };
-        let check = check_nvprofile(&facts, &root.join("absent.exe"), root).unwrap();
-        assert_eq!(check.id, "nvprofile");
-        assert_eq!(check.status, Status::Info);
-        assert!(check.detail.contains("Recheck"));
-        assert!(check.fix.is_none());
-    }
 
     #[test]
     fn setup_queries_only_the_displayed_nvidia_card_even_without_a_driver_version() {

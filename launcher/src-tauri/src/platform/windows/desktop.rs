@@ -35,7 +35,7 @@ fn show_window_error(error: &str) {
         let _ = MessageBoxW(
             None,
             &HSTRING::from(message),
-            w!("VODKA Launcher"),
+            w!("VODKA AMD Launcher"),
             MB_OK | MB_ICONERROR,
         );
     }

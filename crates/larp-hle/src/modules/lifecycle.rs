@@ -332,16 +332,14 @@ fn end() {
     super::gameinput::shutdown();
     // Compiled host pipelines kept for the next run.
     larp_gpu::pipeline::save_pipeline_cache();
-    larp_gpu::dlss::nr::clean_exit(0);
+    larp_gpu::pipeline::clean_exit(0);
     let switch = std::env::var_os("LARP_CLEAN_EXIT");
     let wine = larp_gpu::runs_under_wine();
-    // Even without generated frames, Streamline may own the swap chain.
-    let streamline = larp_gpu::streamline::active();
     let frame_generation = larp_gpu::dlssfg::running().is_some() || larp_gpu::dlssfg::xess_presents();
-    let clean = clean_exit(switch.as_deref(), wine, streamline || frame_generation)
+    let clean = clean_exit(switch.as_deref(), wine, frame_generation)
         && prepare_clean_exit();
     tracing::info!(
-        wine, streamline, frame_generation, switch = ?switch,
+        wine, frame_generation, switch = ?switch,
         "title: calling {}",
         if clean { "ExitProcess" } else { "TerminateProcess" }
     );

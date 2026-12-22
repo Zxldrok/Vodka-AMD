@@ -2469,6 +2469,7 @@ impl Drop for Held {
 }
 
 /// Pins a live title texture at `address` if it is still registered in [`TEXTURES`].
+#[cfg(test)]
 pub(crate) fn held_texture(address: usize) -> Option<Held> {
     if address == 0 {
         return None;

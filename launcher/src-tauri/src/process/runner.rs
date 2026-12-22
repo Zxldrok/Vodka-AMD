@@ -204,7 +204,7 @@ impl Runner {
         let installation = crate::instance::lock_runner(&app, &root, &launcher)?;
         let hardware = crate::hardware::detect();
         let vendor = hardware.vendor_id;
-        let nvidia = configure_for_vendor(&mut config, kind, vendor)?;
+        configure_for_vendor(&mut config, kind, vendor)?;
         self.check_cancelled()?;
         let first = planned(&ctx, &config, &root, kind, false)?;
         self.check_cancelled()?;
@@ -250,7 +250,7 @@ impl Runner {
             for line in crate::diagnostics::startup_gpu_lines(&hardware) {
                 output.note(line);
             }
-            let result = runner.run(&ctx, first, &config, &root, nvidia, &mut output);
+            let result = runner.run(&ctx, first, &config, &root, &mut output);
             if kind == Kind::Play
                 && config.launch.auto_minimize
                 && let Some(window) = output.app.get_webview_window("main")
@@ -361,7 +361,6 @@ impl Runner {
         mut first: Command,
         config: &Config,
         root: &Path,
-        nvidia: bool,
         output: &mut Output,
     ) -> Result<RunReport> {
         let kind = output.status.kind;
@@ -393,25 +392,12 @@ impl Runner {
                     bindings.display()
                 ));
             }
-            if nvidia {
-                ensure_nvprofile(&config.paths.larp_exe, root, output);
-            }
         }
         let report = self.execute(
             first,
             output,
             kind == Kind::Play && config.launch.auto_minimize,
         )?;
-        if kind == Kind::Profile
-            && report.exit.code() == Some(2)
-            && !self.active.lock().unwrap().cancelled
-        {
-            output.message("Applying NVIDIA shader profile (UAC prompt)…");
-            if run_nvprofile_elevated(&config.paths.larp_exe, root) {
-                let recheck = planned(ctx, config, root, kind, false)?;
-                return self.execute(recheck, output, false);
-            }
-        }
         if self.should_translate(kind, &report, &config.launch.prepare_mode)? {
             output.status.done = None;
             output.status.total = None;

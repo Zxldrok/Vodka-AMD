@@ -1,4 +1,5 @@
 import type { ConfigFit } from '../../budget'
+import { icons } from '../../controls'
 import { graphicsPresets, matchesPreset, presetHistory } from '../../graphics-presets'
 import { t } from '../../i18n'
 import { compactGpuName, displayChoice, el, formatChoiceLabel, formatSliderReadout, replaceContent, settingValue, tx } from '../../render'
@@ -29,9 +30,10 @@ export function renderGraphicsTop(fit: ConfigFit): string {
   const entry = current ?? presets.find(item => item.id === history?.id) ?? presets.find(item => item.id === 'balanced')!
   const pending = state.hardwarePending || !state.settingsLoaded
   const art = (id: string) => `<canvas width="264" height="264" data-art="${id}" aria-hidden="true"></canvas>`
-  const hint = renderFitHint(fit) + (history?.undo && !history.undo.launch.console
+  const hint = renderFitHint(fit) + (history?.undo && (history.whole || !history.undo.launch.console)
     ? `<button type="button" class="link-btn" id="undo-preset" data-action="undo-preset">${tx('Undo')}</button>` : '')
-  return `<div class="verdict"><h1>${esc(verdict(fit, current && t(current.label)))}</h1>${hint}</div>
+  return `<div class="verdict"><h1>${esc(verdict(fit, current && t(current.label)))}</h1>${hint}
+      <button type="button" class="btn sm" id="recommend" data-action="recommend"${pending || !state.hardware ? ' disabled' : ''}>${icons.spark}<span>${tx('Recommended for your PC')}</span></button></div>
     <div class="looks" role="radiogroup" aria-label="${tx('Quality preset')}">
       ${presets.map(item => `<button type="button" class="look" role="radio" id="graphics-${item.id}"
         data-action="graphics-preset" data-profile="${item.id}" aria-checked="${item === current}"

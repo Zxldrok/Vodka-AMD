@@ -30,61 +30,22 @@ pub enum Target {
     /// The render size while an upscaler of ours answers the title's, as
     /// a part of the output size (`apps/larp` `fsr_render_size`).
     UpscalerScale,
-    /// The driver's low latency mode (`larp_gpu::reflex`): 0 off, 1 on,
-    /// 2 on with boost.
-    Reflex,
-    /// Experimental NVIDIA Reflex 2 Frame Warp: 0 off (default), 1 on.
-    FrameWarp,
-    /// The most Frame Warp turns a frame, in degrees
-    /// (`larp_gpu::framewarp::set_reach`).
-    FrameWarpReach,
     /// Adaptive pacing of the title's blocking flips
     /// (`larp_gpu::frame::set_frame_pacing`): 0 off, 1 on (default).
     FramePacing,
     /// What answers the title's upscaler (`larp_gpu::dlss`): 0 the
-    /// title's own, 1 DLSS, 2 FSR.
+    /// title's own, 2 FSR, 3 XeSS (1 was NVIDIA's).
     Upscaler,
     /// The upscaled picture's sharpening (`larp_gpu::sharpen`): 0 off
     /// to 1.
     Sharpening,
-    /// Which sharpening filter runs on DLSS output (`larp_gpu::sharpen`):
-    /// 0 AMD RCAS (default), 1 AMD CAS, 2 NVIDIA NIS.
+    /// Which sharpening filter runs on FSR's output (`larp_gpu::sharpen`):
+    /// 0 AMD RCAS (default), 2 NIS.
     Sharpener,
-    /// DLSS Ray Reconstruction: 0 off, 1 on.
-    RayReconstruction,
-    /// DLSS 5 neural rendering on the finished picture
-    /// (`larp_gpu::dlss::nr`, experimental): 0 off, 1 on.
-    NeuralRendering,
-    /// The size its model works at, each side as a part of the picture's
-    /// (`larp_gpu::dlss::nr::ask_scale`): 1, 0.75, 0.5 or 0.25.
-    NeuralRenderingScale,
-    /// Number of stacked DLSS 5 passes per frame (`larp_gpu::dlss::nr::ask_passes`):
-    /// 1 (default), 2 or 3.
-    NeuralRenderingPasses,
-    /// DLSS 5 style (`larp_gpu::dlss::nr::ask_style`): 0 standard, 1 natural
-    /// (default), 2 cinematic.
-    NeuralRenderingStyle,
-    /// DLSS 5 linear-light blend strength (`larp_gpu::dlss::nr::ask_strength`):
-    /// 0.2 to 1.0.
-    NeuralRenderingStrength,
-    /// DLSS 5 local structure / micro-contrast (`larp_gpu::dlss::nr::ask_detail`):
-    /// 0.0 to 1.0.
-    NeuralRenderingDetail,
-    /// DLSS 5 local tone strength (`larp_gpu::dlss::nr::ask_local_tone`):
-    /// 0.0 (default) to 1.0.
-    NeuralRenderingLocalTone,
-    /// DLSS 5 skin detail strength (`larp_gpu::dlss::nr::ask_skin_detail`):
-    /// -1.0 (auto) or 0.0 to 1.0.
-    NeuralRenderingSkinDetail,
-    /// DLSS 5 automatic character/foreground mask (`larp_gpu::dlss::nr::ask_auto_mask`):
-    /// 1 on (default), 0 off.
-    NeuralRenderingAutoMask,
-    /// DLSS 5 model preset (`larp_gpu::dlss::nr::ask_preset`): 0 auto, 1 A, 2 B.
-    NeuralRenderingPreset,
     /// The pictures frame generation makes to each of the title's frames
     /// (`larp_gpu::dlssfg`): 0 none, 1 to 3.
     FrameGeneration,
-    /// What generates them (`larp_gpu::dlssfg`): 1 DLSS, 2 FSR.
+    /// What generates them (`larp_gpu::dlssfg`): 2 FSR, 3 XeSS.
     FrameGenerator,
     /// The levels below the title's choice every streamed texture is asked
     /// for (`larp_gpu::cardmem` `ask_texture_drop`): 0 to 2.
@@ -157,27 +118,13 @@ impl Target {
     pub const fn layer_default(self) -> Option<&'static str> {
         match self {
             Target::Field { .. } | Target::OutputSize { .. } => None,
-            Target::Upscaler => Some("DLSS where the card has it, else FSR"),
+            Target::Upscaler => Some("FSR"),
             Target::UpscalerScale => None,
             Target::Sharpening => Some("0.2"),
-            Target::RayReconstruction => Some("off"),
-            Target::NeuralRendering => Some("off"),
-            Target::NeuralRenderingScale => Some("100%"),
-            Target::NeuralRenderingPasses => Some("1x"),
-            Target::NeuralRenderingStyle => Some("natural"),
-            Target::NeuralRenderingStrength => Some("100%"),
-            Target::NeuralRenderingDetail => Some("100%"),
-            Target::NeuralRenderingLocalTone => Some("0%"),
-            Target::NeuralRenderingSkinDetail => Some("auto"),
-            Target::NeuralRenderingAutoMask => Some("on"),
-            Target::NeuralRenderingPreset => Some("auto"),
             Target::Sharpener => Some("rcas"),
-            Target::Reflex => Some("on"),
-            Target::FrameWarp => Some("off"),
-            Target::FrameWarpReach => Some("1.9"),
             Target::FramePacing => Some("on"),
             Target::FrameGeneration => Some("off"),
-            Target::FrameGenerator => Some("DLSS where the card has it, else FSR"),
+            Target::FrameGenerator => Some("FSR"),
             Target::TextureDetail => Some("full"),
             Target::TextureSharpness => Some("sharp"),
             Target::AnisotropicFiltering => Some("on"),
@@ -207,24 +154,10 @@ impl Target {
         match self {
             Target::Field { .. } | Target::OutputSize { .. } | Target::DrawScale => true,
             Target::UpscalerScale
-            | Target::Reflex
-            | Target::FrameWarp
-            | Target::FrameWarpReach
             | Target::FramePacing
             | Target::Upscaler
             | Target::Sharpening
             | Target::Sharpener
-            | Target::RayReconstruction
-            | Target::NeuralRendering
-            | Target::NeuralRenderingScale
-            | Target::NeuralRenderingPasses
-            | Target::NeuralRenderingStyle
-            | Target::NeuralRenderingStrength
-            | Target::NeuralRenderingDetail
-            | Target::NeuralRenderingLocalTone
-            | Target::NeuralRenderingSkinDetail
-            | Target::NeuralRenderingAutoMask
-            | Target::NeuralRenderingPreset
             | Target::FrameGeneration
             | Target::FrameGenerator
             | Target::TextureDetail
@@ -468,7 +401,6 @@ impl Setting {
     }
 
     /// Omitted from F10 and its generated settings.ini template. The launcher can opt in.
-    /// None is now: Reflex 2 Frame Warp is listed in F10 with its reach.
     pub const fn ini_only(&self) -> bool {
         false
     }
@@ -778,9 +710,9 @@ pub const SETTINGS: &[Setting] = &[
         key: "upscaler",
         page: Page::Picture,
         label: "Upscaler",
-        about: "Game Default (TAAU) uses the game's upscaler. At 1920x1080 it renders at 1280x720. Select DLSS, FSR or XeSS to change the render scale.",
+        about: "Game Default (TAAU) uses the game's upscaler. At 1920x1080 it renders at 1280x720. Select FSR or XeSS to change the render scale.",
         target: Target::Upscaler,
-        choices: &[c("off", 0.0), c("dlss", 1.0), c("fsr", 2.0), c("xess", 3.0)],
+        choices: &[c("off", 0.0), c("fsr", 2.0), c("xess", 3.0)],
         when: When::Reset,
         env: Some("LARP_UPSCALER"),
     },
@@ -788,7 +720,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "upscaler_mode",
         page: Page::Picture,
         label: "Upscaler mode",
-        about: "Series S defaults to Quality (1280x720 at 1920x1080), Series X to Performance. Native DLAA on Series S is experimental up to 2560x1440.",
+        about: "Series S defaults to Quality (1280x720 at 1920x1080), Series X to Performance. Native needs a Series X.",
         target: Target::UpscalerScale,
         choices: &[
             c("native", 1.0),
@@ -805,7 +737,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "upscaler_sharpening",
         page: Page::Picture,
         label: "Upscaler sharpening",
-        about: "Sharpening strength for the upscaled picture (off to 1.0): RCAS or NIS with DLSS and FSR, CAS with DLSS only.",
+        about: "Sharpening strength for the upscaled picture (off to 1.0): RCAS or NIS with FSR.",
         target: Target::Sharpening,
         choices: &[
             c("off", 0.0),
@@ -827,127 +759,17 @@ pub const SETTINGS: &[Setting] = &[
         key: "upscaler_sharpener",
         page: Page::Picture,
         label: "Sharpening filter",
-        about: "RCAS (default) or NIS with DLSS and FSR. CAS requires DLSS. Switches live.",
+        about: "RCAS (default) or NIS with FSR. Switches live.",
         target: Target::Sharpener,
-        choices: &[c("rcas", 0.0), c("cas", 1.0), c("nis", 2.0)],
+        choices: &[c("rcas", 0.0), c("nis", 2.0)],
         when: When::Now,
         env: Some("LARP_SHARPENER"),
-    },
-    Setting {
-        key: "ray_reconstruction",
-        page: Page::Picture,
-        label: "Ray Reconstruction",
-        about: "Use DLSS to denoise ray-traced reflections and shadows. Requires nvngx_dlssd.dll. The title's spatial filters are configured at startup.",
-        target: Target::RayReconstruction,
-        choices: &[c("off", 0.0), c("on", 1.0)],
-        when: When::Now,
-        env: Some("LARP_RR"),
-    },
-    Setting {
-        key: "neural_rendering",
-        page: Page::Picture,
-        label: "Neural Rendering (DLSS 5)",
-        about: "Off by default. Native Windows + upscaler. Get Runtimes in System. RTX 50 uses NVIDIA-signed NGX. RTX 20/30/40 uses hash-pinned openNR.",
-        target: Target::NeuralRendering,
-        choices: &[c("off", 0.0), c("on", 1.0)],
-        when: When::Now,
-        env: None,
-    },
-    Setting {
-        key: "neural_rendering_scale",
-        page: Page::Picture,
-        label: "Neural Rendering resolution",
-        about: "Sets the model resolution. Lower settings reduce GPU work and fine detail. The display resolution stays the same.",
-        target: Target::NeuralRenderingScale,
-        choices: &[c("100%", 1.0), c("75%", 0.75), c("50%", 0.5), c("25%", 0.25)],
-        when: When::Now,
-        env: None,
-    },
-    Setting {
-        key: "neural_rendering_passes",
-        page: Page::Picture,
-        label: "Neural Rendering passes",
-        about: "Extra passes cost GPU time and VRAM. Cards with 8 GB or low available memory run at 1x even when you choose 2x or 3x.",
-        target: Target::NeuralRenderingPasses,
-        choices: &[c("1x", 1.0), c("2x", 2.0), c("3x", 3.0)],
-        when: When::Now,
-        env: None,
-    },
-    Setting {
-        key: "neural_rendering_style",
-        page: Page::Picture,
-        label: "Neural Rendering style",
-        about: "Natural keeps the game's exposure and colours. Standard and cinematic add stronger contrast and shadow darkening.",
-        target: Target::NeuralRenderingStyle,
-        choices: &[c("natural", 1.0), c("standard", 0.0), c("cinematic", 2.0)],
-        when: When::Now,
-        env: None,
-    },
-    Setting {
-        key: "neural_rendering_strength",
-        page: Page::Picture,
-        label: "Neural Rendering strength",
-        about: "Blends the neural picture with the game's own picture in linear light. Lower values keep more of the original lighting.",
-        target: Target::NeuralRenderingStrength,
-        choices: &[c("100%", 1.0), c("80%", 0.8), c("60%", 0.6), c("40%", 0.4), c("20%", 0.2)],
-        when: When::Now,
-        env: None,
-    },
-    Setting {
-        key: "neural_rendering_detail",
-        page: Page::Picture,
-        label: "Neural Rendering detail",
-        about: "Fine surface detail and micro-contrast added by DLSS 5. Lower values reduce sharpening without lowering resolution.",
-        target: Target::NeuralRenderingDetail,
-        choices: &[c("100%", 1.0), c("75%", 0.75), c("50%", 0.5), c("25%", 0.25), c("0%", 0.0)],
-        when: When::Now,
-        env: None,
-    },
-    Setting {
-        key: "neural_rendering_local_tone",
-        page: Page::Picture,
-        label: "Neural Rendering local tone",
-        about: "Local contrast and tone mapping strength applied by DLSS 5 (default 0%). Updates live without recreating the model.",
-        target: Target::NeuralRenderingLocalTone,
-        choices: &[c("0%", 0.0), c("25%", 0.25), c("50%", 0.5), c("75%", 0.75), c("100%", 1.0)],
-        when: When::Now,
-        env: None,
-    },
-    Setting {
-        key: "neural_rendering_skin_detail",
-        page: Page::Picture,
-        label: "Neural Rendering skin detail",
-        about: "Detail strength on character skin: Auto follows the model default, or set 0% to 100% live without recreating the model.",
-        target: Target::NeuralRenderingSkinDetail,
-        choices: &[c("auto", -1.0), c("0%", 0.0), c("25%", 0.25), c("50%", 0.5), c("75%", 0.75), c("100%", 1.0)],
-        when: When::Now,
-        env: None,
-    },
-    Setting {
-        key: "neural_rendering_auto_mask",
-        page: Page::Picture,
-        label: "Neural Rendering auto mask",
-        about: "Lets DLSS 5 automatically mask characters and foreground elements (default on). Updates live.",
-        target: Target::NeuralRenderingAutoMask,
-        choices: SWITCH,
-        when: When::Now,
-        env: None,
-    },
-    Setting {
-        key: "neural_rendering_preset",
-        page: Page::Picture,
-        label: "Neural Rendering preset",
-        about: "Model variant: Auto lets the driver choose, A is the main model, and B is the lighter, faster model.",
-        target: Target::NeuralRenderingPreset,
-        choices: &[c("auto", 0.0), c("A", 1.0), c("B", 2.0)],
-        when: When::Now,
-        env: None,
     },
     Setting {
         key: "frame_generation",
         page: Page::Picture,
         label: "Frame generation",
-        about: "Pictures generated between the title's frames: one, two or three to each (2x to 4x; FSR is 2x; XeSS is 2x on NVIDIA/AMD and up to 4x on Intel Arc). Needs DLSS, FSR or XeSS upscaling.",
+        about: "Pictures generated between the title's frames: one, two or three to each (2x to 4x; FSR is 2x; XeSS is 2x). Needs FSR or XeSS upscaling.",
         target: Target::FrameGeneration,
         choices: &[c("off", 0.0), c("2x", 1.0), c("3x", 2.0), c("4x", 3.0)],
         when: When::Now,
@@ -957,41 +779,11 @@ pub const SETTINGS: &[Setting] = &[
         key: "frame_generator",
         page: Page::Picture,
         label: "Frame generator",
-        about: "What generates the pictures between the title's frames: NVIDIA DLSS frame generation (Streamline; RTX 40/50 or MFG-Unlocker), AMD FSR (2x on any card), or Intel XeSS (2x on NVIDIA/AMD, 2x-4x on Intel Arc; libxess_fg.dll + libxell.dll in xess\\ beside vodka.exe; takes effect on restart).",
+        about: "What generates the pictures between the title's frames: AMD FSR (2x), or Intel XeSS (2x; libxess_fg.dll + libxell.dll in xess\\ beside vodka.exe; takes effect on restart).",
         target: Target::FrameGenerator,
-        choices: &[c("dlss", 1.0), c("fsr", 2.0), c("xess", 3.0)],
+        choices: &[c("fsr", 2.0), c("xess", 3.0)],
         when: When::Now,
         env: Some("LARP_FRAME_GENERATOR"),
-    },
-    Setting {
-        key: "reflex",
-        page: Page::Picture,
-        label: "NVIDIA Reflex",
-        about: "The driver starts each frame's game tick as late as the card can take the frame, so what the pad does shows sooner. Boost also holds the card at its highest clock. NVIDIA cards.",
-        target: Target::Reflex,
-        choices: &[c("off", 0.0), c("on", 1.0), c("boost", 2.0)],
-        when: When::Now,
-        env: Some("LARP_REFLEX"),
-    },
-    Setting {
-        key: "frame_warp",
-        page: Page::Picture,
-        label: "Reflex 2 Frame Warp",
-        about: "Experimental. Warps the 3D view to your aim. RTX, nvngx_latewarp.dll and an upscaler. Alone or with DLSS FG, not FSR/XeSS FG. Off by default.",
-        target: Target::FrameWarp,
-        choices: &[c("off", 0.0), c("on", 1.0)],
-        when: When::Now,
-        env: None,
-    },
-    Setting {
-        key: "frame_warp_reach",
-        page: Page::Picture,
-        label: "Frame Warp reach",
-        about: "Degrees Frame Warp may turn a frame (less in 3rd person, vehicles, low FPS). Above 1.9 leaves NGX's cleanest kernel: more edge smear.",
-        target: Target::FrameWarpReach,
-        choices: &[c("1.0", 1.0), c("1.5", 1.5), c("1.9", 1.9), c("2.5", 2.5), c("3.0", 3.0), c("4.0", 4.0)],
-        when: When::Now,
-        env: Some("LARP_FRAME_WARP_MAX_DEG"),
     },
     Setting {
         key: "texture_detail",
@@ -1153,7 +945,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "scaling_mode",
         page: Page::Picture,
         label: "Render scale (title's)",
-        about: "The title's own render size as a part of the output size; while DLSS or FSR upscales its size is used instead.",
+        about: "The title's own render size as a part of the output size; while FSR or XeSS upscales its size is used instead.",
         // advancedGraphics.scalingMode: frame_render_ratio_by_mode_q.
         target: field(0x594, Kind::I32),
         choices: &[
@@ -1518,42 +1310,10 @@ mod tests {
         assert!(mode.is_default_value("Auto") && mode.is_default_value("default"));
         assert!(!mode.is_default_value("performance"));
         assert!(!SETTINGS.iter().find(|s| s.key == "perf_alerts").unwrap().is_default_value("auto"));
-        for size in ["1920x1080", "2560x1440"] {
-            assert!(mode.about.contains(size));
-            assert!(output_choice(size).is_some());
-        }
+        assert!(mode.about.contains("Native needs a Series X"));
         assert!(mode.choices.iter().any(|c| c.text == "native" && c.value == 1.0));
         assert!(mode.choices.iter().any(|c| c.text == "quality" && c.value == 2.0 / 3.0));
         assert!(mode.choices.iter().any(|c| c.text == "performance" && c.value == 0.5));
-    }
-
-    #[test]
-    fn neural_rendering_is_opt_in_and_defaults_to_full_resolution() {
-        assert_eq!(Target::NeuralRendering.layer_default(), Some("off"));
-        let def = SETTINGS.iter().find(|s| s.key == "neural_rendering_scale").unwrap();
-        assert_eq!(def.target, Target::NeuralRenderingScale);
-        assert_eq!(def.target.layer_default(), Some("100%"));
-        assert_eq!(def.choices, &[c("100%", 1.0), c("75%", 0.75), c("50%", 0.5), c("25%", 0.25)]);
-    }
-
-    #[test]
-    fn neural_rendering_controls_are_live_picture_settings_with_no_environment_lock() {
-        for (key, default) in [
-            ("neural_rendering_passes", "1x"),
-            ("neural_rendering_style", "natural"),
-            ("neural_rendering_strength", "100%"),
-            ("neural_rendering_detail", "100%"),
-            ("neural_rendering_local_tone", "0%"),
-            ("neural_rendering_skin_detail", "auto"),
-            ("neural_rendering_auto_mask", "on"),
-            ("neural_rendering_preset", "auto"),
-        ] {
-            let def = SETTINGS.iter().find(|s| s.key == key).unwrap();
-            assert_eq!((def.page, def.when, def.env), (Page::Picture, When::Now, None), "{key}");
-            assert_eq!(def.target.layer_default(), Some(default), "{key}");
-            assert!(def.choices.iter().any(|c| c.text == default), "{key}");
-            assert!(!def.target.in_block() && !def.at_launch() && !def.ini_only(), "{key}");
-        }
     }
 
     #[test]
@@ -1678,35 +1438,6 @@ mod tests {
         let hdr = SETTINGS.iter().position(|s| s.key == "hdr").unwrap();
         let keys: Vec<_> = SETTINGS[hdr + 1..hdr + 5].iter().map(|s| s.key).collect();
         assert_eq!(keys, ["hdr_peak_brightness", "hdr_black_level", "hdr_brightness", "hdr_paper_white"]);
-    }
-
-    #[test]
-    fn frame_warp_is_a_live_f10_option_with_its_reach() {
-        let warp = SETTINGS.iter().find(|s| s.key == "frame_warp").unwrap();
-        assert_eq!(warp.page, Page::Picture);
-        assert_eq!(warp.target.layer_default(), Some("off"));
-        assert_eq!(warp.when, When::Now);
-        assert!(!warp.target.in_block() && !warp.at_launch() && !warp.ini_only());
-        // F10 draws the value at column 34 and two 74-column rows of help.
-        assert!(warp.label.len() < 32 && lines(warp.about, 74) <= 2, "{}", warp.about);
-        assert!(warp.about.starts_with("Experimental"));
-        for needed in ["RTX", "nvngx_latewarp.dll", "upscaler", "DLSS FG", "not FSR/XeSS", "Off by default"] {
-            assert!(warp.about.contains(needed), "{needed}");
-        }
-        let reach = SETTINGS.iter().find(|s| s.key == "frame_warp_reach").unwrap();
-        assert_eq!(reach.page, Page::Picture);
-        assert_eq!(reach.target, Target::FrameWarpReach);
-        assert_eq!(reach.target.layer_default(), Some("1.9"));
-        assert_eq!(reach.when, When::Now);
-        assert_eq!(reach.env, Some("LARP_FRAME_WARP_MAX_DEG"));
-        assert!(!reach.target.in_block() && !reach.at_launch() && !reach.ini_only());
-        assert!(reach.label.len() < 32 && lines(reach.about, 74) <= 2, "{}", reach.about);
-        let values: Vec<f64> = reach.choices.iter().map(|c| c.value).collect();
-        assert_eq!(values, [1.0, 1.5, 1.9, 2.5, 3.0, 4.0]);
-        for choice in reach.choices {
-            assert_eq!(choice.text.parse::<f64>().unwrap(), choice.value);
-        }
-        assert!(SETTINGS.iter().all(|s| !s.ini_only()));
     }
 
     #[test]

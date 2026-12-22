@@ -1,6 +1,6 @@
 import { t } from './i18n'
 import { flushSettingWrites, forkDefaultProfile, saveConfig } from './persistence'
-import { dlssFgStackState, isNvidiaGpu, settingValue } from './render'
+import { settingValue } from './render'
 import { state } from './state'
 import type { LaunchOptions, Values } from './types'
 import { views } from './views'
@@ -87,17 +87,11 @@ export function consoleProfileEdit(id: string): GraphicsPreset {
   if (!pro && activeConsoleProfile() !== 'ps5-pro') {
     return { launch: { console: id }, settings: {} }
   }
-  const nvidia = isNvidiaGpu()
-  const dlss = nvidia && ['default', 'dlss'].includes(settingValue('upscaler'))
-  const settings: Values = {
-    ...proDetail,
-    ray_reconstruction: nvidia ? 'on' : 'default',
-    reflex: nvidia ? 'boost' : 'default',
-  }
+  const settings: Values = { ...proDetail }
   if (!pro) {
     for (const [key, value] of Object.entries(settings)) {
       if (settingValue(key) !== value) delete settings[key]
-      else settings[key] = key === 'reflex' && dlss ? 'on' : 'default'
+      else settings[key] = 'default'
     }
   }
   return { launch: { console: pro ? 'series-x' : id }, settings }
@@ -109,27 +103,16 @@ export function presetOverrides() {
 }
 
 export function smartFrameGeneration(enabled = true): GraphicsPreset {
-  // Keep the unlocker choice: RTX 20/30 load it at launch to switch DLSS on in F10.
-  if (!enabled) return { launch: {}, settings: { frame_generation: 'default' } }
-  const multiplier = state.config.linux?.pins.frame_generation ?? '2x'
-  const { provider, streamlineReady, mfgReady } = dlssFgStackState(multiplier, 'dlss')
-  // Never trade away the player's neural rendering preference in an automatic preset.
-  const unlock = provider === 'unlocker' && streamlineReady && mfgReady && settingValue('neural_rendering') !== 'on'
-  const dlss = streamlineReady && (provider === 'native' || provider === 'int8' || unlock)
-  return {
-    launch: { useMfgUnlocker: unlock },
-    settings: { frame_generator: dlss ? 'dlss' : 'fsr', frame_generation: '2x' },
-  }
+  return { launch: {}, settings: enabled ? { frame_generator: 'fsr', frame_generation: '2x' } : { frame_generation: 'default' } }
 }
 
 export function graphicsPresets() {
-  const nvidia = isNvidiaGpu()
   const fg = smartFrameGeneration()
   const pins = presetOverrides()
   return profiles.map(profile => {
     const settings: Values = {
       ...fg.settings,
-      upscaler: nvidia ? 'dlss' : 'fsr', upscaler_mode: profile.mode,
+      upscaler: 'fsr', upscaler_mode: profile.mode,
       texture_detail: profile.id === 'max-fps' ? '1 level down' : 'full',
       draw_scale: profile.draw, lod_scale: 'default',
       crowd_density: profile.density, traffic_density: profile.density,
@@ -169,7 +152,7 @@ export function applyPresetSettings(settings: Values, label?: string): Promise<v
   return flushSettingWrites(label)
 }
 
-let historyEntry: { profile: string; dataDir: string; id?: string; undo?: GraphicsPreset } | undefined
+let historyEntry: { profile: string; dataDir: string; id?: string; undo?: GraphicsPreset; whole?: boolean } | undefined
 
 export function clearPresetHistory(): void {
   historyEntry = undefined
@@ -196,12 +179,13 @@ export function presetUndo(edit: GraphicsPreset): GraphicsPreset {
   }
 }
 
-export function applyWithUndo(edit: GraphicsPreset, label: string, tier?: string): void {
+/** `whole` edits also change the console, and are undone from the quality presets. */
+export function applyWithUndo(edit: GraphicsPreset, label: string, tier?: string, whole?: boolean): void {
   if (state.hardwarePending || !state.settingsLoaded || state.editingProfile) return
   const undo = presetUndo(edit)
   const id = tier ?? presetHistory()?.id ?? graphicsPresets().find(matchesPreset)?.id
   if (state.config.activeProfile === 'Default') forkDefaultProfile()
-  historyEntry = { profile: state.config.activeProfile, dataDir: state.config.paths.dataDir, id, undo }
+  historyEntry = { profile: state.config.activeProfile, dataDir: state.config.paths.dataDir, id, undo, whole }
   applyPreset(edit, label)
   views.refreshSettingsViewPreservingFocus()
 }

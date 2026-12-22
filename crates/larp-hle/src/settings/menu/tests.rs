@@ -518,117 +518,6 @@ fn a_frame_pacing_variable_wins_over_the_file_and_locks_the_row() {
     std::fs::remove_file(path).unwrap();
 }
 
-#[test]
-fn neural_rendering_round_trips_launcher_and_f10_choices() {
-    if !isolated(&[]) { return }
-    use crate::settings::options;
-    use larp_gpu::dlss::nr;
-
-    let mut s = open_menu();
-    s.path = std::env::temp_dir().join(format!("larp-nr-menu-{}.ini", std::process::id()));
-    let launcher = "[picture]
-neural_rendering = off
-neural_rendering_scale = 75%
-neural_rendering_passes = 2x
-neural_rendering_style = standard
-neural_rendering_strength = 60%
-neural_rendering_detail = 50%
-neural_rendering_local_tone = 75%
-neural_rendering_skin_detail = 25%
-neural_rendering_auto_mask = off
-neural_rendering_preset = B
-; keep";
-    std::fs::write(&s.path, launcher).unwrap();
-    s.file = file::File::parse(launcher);
-    s.opts = options(&s.path, &s.file);
-    let find = |target| s.opts.iter().position(|o| o.def.target == target).unwrap();
-    let on = find(OptionTarget::NeuralRendering);
-    let scale = find(OptionTarget::NeuralRenderingScale);
-    let passes = find(OptionTarget::NeuralRenderingPasses);
-    let style = find(OptionTarget::NeuralRenderingStyle);
-    let strength = find(OptionTarget::NeuralRenderingStrength);
-    let detail = find(OptionTarget::NeuralRenderingDetail);
-    let local_tone = find(OptionTarget::NeuralRenderingLocalTone);
-    let skin_detail = find(OptionTarget::NeuralRenderingSkinDetail);
-    let auto_mask = find(OptionTarget::NeuralRenderingAutoMask);
-    let preset = find(OptionTarget::NeuralRenderingPreset);
-    let all = [
-        on,
-        scale,
-        passes,
-        style,
-        strength,
-        detail,
-        local_tone,
-        skin_detail,
-        auto_mask,
-        preset,
-    ];
-    for index in all {
-        let opt = &s.opts[index];
-        assert!(opt.def.env.is_none());
-        assert_eq!(opt.when(false), When::Now);
-        crate::settings::ours(opt.def, opt.written());
-    }
-    assert!(!nr::asked());
-    assert_eq!(nr::scale(), 0.75);
-    assert_eq!(nr::passes(), 2);
-    assert_eq!(nr::style(), nr::STYLE_STANDARD);
-    assert_eq!(nr::strength(), 0.6);
-    assert_eq!(nr::detail(), 0.5);
-    assert_eq!(nr::local_tone(), 0.75);
-    assert_eq!(nr::skin_detail(), 0.25);
-    assert!(!nr::auto_mask());
-    assert_eq!(nr::preset(), nr::PRESET_B);
-    change(&mut s, on, Some(1));
-    change(&mut s, scale, Some(2));
-    change(&mut s, passes, Some(2));
-    change(&mut s, style, Some(2));
-    change(&mut s, strength, Some(3));
-    change(&mut s, detail, Some(3));
-    change(&mut s, local_tone, Some(2));
-    change(&mut s, skin_detail, Some(4));
-    change(&mut s, auto_mask, Some(1));
-    change(&mut s, preset, Some(1));
-    assert!(nr::asked());
-    assert_eq!(nr::scale(), 0.5);
-    assert_eq!(nr::passes(), 3);
-    assert_eq!(nr::style(), nr::STYLE_CINEMATIC);
-    assert_eq!(nr::strength(), 0.4);
-    assert_eq!(nr::detail(), 0.25);
-    assert_eq!(nr::local_tone(), 0.5);
-    assert_eq!(nr::skin_detail(), 0.75);
-    assert!(nr::auto_mask());
-    assert_eq!(nr::preset(), nr::PRESET_A);
-    let saved = std::fs::read_to_string(&s.path).unwrap();
-    assert!(saved.contains("; keep"));
-    let reread = options(&s.path, &file::File::parse(&saved));
-    assert_eq!(reread[on].written(), Some(1.0));
-    assert_eq!(reread[scale].written(), Some(0.5));
-    assert_eq!(reread[passes].written(), Some(3.0));
-    assert_eq!(reread[style].written(), Some(2.0));
-    assert_eq!(reread[strength].written(), Some(0.4));
-    assert_eq!(reread[detail].written(), Some(0.25));
-    assert_eq!(reread[local_tone].written(), Some(0.5));
-    assert_eq!(reread[skin_detail].written(), Some(0.75));
-    assert_eq!(reread[auto_mask].written(), Some(1.0));
-    assert_eq!(reread[preset].written(), Some(1.0));
-    for index in all {
-        change(&mut s, index, None);
-    }
-    assert!(!nr::asked());
-    assert_eq!(nr::scale(), 1.0);
-    assert_eq!(nr::passes(), 1);
-    assert_eq!(nr::style(), nr::STYLE_NATURAL);
-    assert_eq!(nr::strength(), 1.0);
-    assert_eq!(nr::detail(), 1.0);
-    assert_eq!(nr::local_tone(), 0.0);
-    assert_eq!(nr::skin_detail(), -1.0);
-    assert!(nr::auto_mask());
-    assert_eq!(nr::preset(), nr::PRESET_AUTO);
-    std::fs::remove_file(s.path).unwrap();
-}
-
 fn press(s: &mut State, key: u32) {
     let now = s.menu.sampled.unwrap_or_else(Instant::now);
     assert!(input::poll_at(s, key, true, &[], now));
@@ -1116,18 +1005,17 @@ fn dragging_menu_size_keeps_the_row_captured_through_redraw_and_release() {
     std::fs::remove_file(s.path).unwrap();
 }
 
-/// The reported RTX 3070 session: frame generation off at launch, DLSS not
-/// loaded, then DLSS and 2x to 4x picked while the game runs.
+/// XeSS loads only at a start: picked while the game runs, it must not look active.
 #[test]
-fn f10_never_shows_unloaded_dlss_frame_generation_as_active() {
+fn f10_never_shows_unloaded_xess_frame_generation_as_active() {
     use larp_gpu::dlssfg::{Blocked, Cap, Live};
     if !isolated(&[]) { return }
     let mut s = menu_with_options();
     s.path = std::env::temp_dir().join(format!("larp-frame-gen-{}.ini", std::process::id()));
     std::fs::write(&s.path, "[picture]\nframe_generation = default\nframe_generator = default\n").unwrap();
-    let two = Cap { most: 2, known: true };
+    let two = Cap { most: 2 };
     s.menu.frame_gen = Live {
-        generators: [Err(Blocked::NeedsUnlock), Ok(two), Err(Blocked::Startup)],
+        generators: [Ok(two), Err(Blocked::Startup)],
         auto: Some(larp_gpu::dlssfg::Backend::Fsr),
         upscaling: true,
         ..Live::default()
@@ -1156,16 +1044,15 @@ fn f10_never_shows_unloaded_dlss_frame_generation_as_active() {
     let (value, tag, notice, applies, ..) = shown(&s);
     assert_eq!((value.as_str(), tag, notice, applies.as_str()), ("Auto (FSR)", None, None, "Now"));
 
-    // DLSS warns as soon as it shows, before and after it is saved.
-    assert!(act(&mut s, Action::Step(-1), now));
+    // XeSS warns as soon as it shows, before and after it is saved.
+    assert!(act(&mut s, Action::Step(1), now));
     for saved in [false, true] {
         if saved {
             assert!(act(&mut s, Action::Release, now));
             let said = s.menu.status.take().unwrap();
-            assert!(said.text.contains("DLSS") && said.text.contains("Restart required"), "{}", said.text);
+            assert!(said.text.contains("XeSS") && said.text.contains("Restart required"), "{}", said.text);
         }
-        for (item, name) in [(kind, "DLSS"), (rate, "2x")] {
-            if !saved && item == rate { continue }
+        for (item, name) in [(kind, "XeSS")] {
             select(&mut s, Tab::Graphics, item);
             let (value, tag, notice, applies, _, status) = shown(&s);
             assert_eq!(value, name);
@@ -1173,14 +1060,14 @@ fn f10_never_shows_unloaded_dlss_frame_generation_as_active() {
             assert_eq!((tag.text.as_str(), tag.warn), ("Restart required", true));
             assert_eq!(applies, "After a restart");
             let notice = notice.unwrap();
-            assert!(notice.contains("Unlock frame generation") && notice.contains("pick FSR"), "{notice}");
+            assert!(notice.contains("Restart the game"), "{notice}");
             assert!(status.unwrap().problem);
         }
     }
 
     // FSR brings it back at once. Above its rate, the row says what runs.
     select(&mut s, Tab::Graphics, kind);
-    assert!(act(&mut s, Action::Step(1), now));
+    assert!(act(&mut s, Action::Step(-1), now));
     assert!(act(&mut s, Action::Release, now));
     select(&mut s, Tab::Graphics, rate);
     assert_eq!(shown(&s).1, None);
@@ -1193,17 +1080,6 @@ fn f10_never_shows_unloaded_dlss_frame_generation_as_active() {
     assert_eq!(notice.unwrap(), "Active at 2x. FSR supports up to 2x.");
     let saved = std::fs::read_to_string(&s.path).unwrap();
     assert!(saved.contains("frame_generation = 4x") && saved.contains("frame_generator = fsr"), "{saved}");
-
-    // Back on Auto, with the unlocker loaded at launch, 4x just works.
-    select(&mut s, Tab::Graphics, kind);
-    assert!(act(&mut s, Action::Reset, now));
-    s.menu.frame_gen.generators[0] = Ok(Cap { most: 4, known: true });
-    s.menu.frame_gen.auto = Some(larp_gpu::dlssfg::Backend::Dlss);
-    for (item, name) in [(kind, "Auto (DLSS)"), (rate, "4x")] {
-        select(&mut s, Tab::Graphics, item);
-        let (value, tag, notice, applies, ready, _) = shown(&s);
-        assert_eq!((value.as_str(), tag, notice, applies.as_str(), ready.as_str()), (name, None, None, "Now", "DLSS, FSR"));
-    }
 
     // With upscaling off neither row applies now, and nothing is ready.
     s.menu.frame_gen.upscaling = false;
@@ -1220,12 +1096,12 @@ fn f10_never_shows_unloaded_dlss_frame_generation_as_active() {
 #[test]
 fn a_pinned_generator_still_warns_when_it_is_not_loaded() {
     use larp_gpu::dlssfg::{Blocked, Live};
-    if !isolated(&[("LARP_FRAME_GENERATOR", "dlss"), ("LARP_FRAME_GENERATION", "2x")]) { return }
+    if !isolated(&[("LARP_FRAME_GENERATOR", "fsr"), ("LARP_FRAME_GENERATION", "2x")]) { return }
     let mut s = open_menu();
     s.opts = crate::settings::options(&s.path, &s.file);
     s.menu.frame_gen = Live { upscaling: true, ..Live::default() };
     s.menu.frame_gen.generators[0] = Err(Blocked::NotInstalled);
-    for (key, label) in [("frame_generator", "DLSS"), ("frame_generation", "2x")] {
+    for (key, label) in [("frame_generator", "FSR"), ("frame_generation", "2x")] {
         select(&mut s, Tab::Graphics, Item::Option(key));
         let v = s.menu.shown.as_ref().unwrap();
         let Row::Setting(row) = &v.rows[v.selected] else { panic!() };

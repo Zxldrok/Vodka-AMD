@@ -1,4 +1,4 @@
-//! Live scene correction, before frame generation, frame warp and separate UI planes.
+//! Live scene correction, before frame generation and separate UI planes.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -6,8 +6,8 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use windows::Win32::Graphics::Direct3D12::*;
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT;
 
-use crate::dlss::nr;
 use crate::host::{Host, HostList, transition};
+use crate::picture;
 use crate::resource::HostTexture;
 
 static REDUCTION: AtomicU8 = AtomicU8::new(0);
@@ -96,8 +96,8 @@ impl Filter {
         // SAFETY: the scene belongs to this present. Reject invalid inputs
         // before allocating a command list or creating any resource views.
         let desc = unsafe { scene.texture.GetDesc() };
-        let Some(kind) = nr::picture(desc.Format, crate::hdr::hdr_active())
-            .filter(|p| nr::valid_surface(&desc, size, format, *p))
+        let Some(kind) = picture::picture(desc.Format, crate::hdr::hdr_active())
+            .filter(|p| picture::valid_surface(&desc, size, format, *p))
         else {
             self.output = None;
             unavailable("unsupported scene format or dimensions");
@@ -127,7 +127,7 @@ impl Filter {
             &mut self.output,
             percent,
         )?;
-        // Like NR, read after the title's compute work and before it reuses the picture.
+        // Read after the title's compute work and before it reuses the picture.
         if let Err(error) = host.run_own_over_picture(&work.list, fence, self.sent + 1) {
             crate::host::fail(format_args!(
                 "colour filter: a submitted list could not be tracked ({error})"
@@ -151,7 +151,7 @@ fn record(
     percent: u8,
 ) -> Option<Arc<HostTexture>> {
     if output.is_none() {
-        let target = match nr::texture(
+        let target = match picture::texture(
             host,
             size,
             format,
@@ -203,7 +203,7 @@ fn record(
         return None;
     }
     work.hold(Box::new((
-        nr::Held(Some(scene.texture.clone())),
+        picture::Held(Some(scene.texture.clone())),
         target.clone(),
     )));
     Some(target.clone())

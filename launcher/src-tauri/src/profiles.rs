@@ -543,7 +543,7 @@ mod tests {
         let path = settings::path(&config.paths.data_dir);
         settings::atomic_write(
             &path,
-            b"[picture]\nupscaler = dlss\nframe_warp = on\ncustom = preserved\n",
+            b"[picture]\nupscaler = fsr\nmotion_blur = off\ncustom = preserved\n",
         )
         .unwrap();
 
@@ -552,7 +552,7 @@ mod tests {
         assert!(values.is_empty());
         let contents = fs::read_to_string(&path).unwrap();
         assert!(contents.contains("custom = preserved"));
-        assert!(!contents.contains("frame_warp = on"));
+        assert!(!contents.contains("motion_blur = off"));
         let (config, values) = edit(
             base,
             Config::load(base).unwrap(),
@@ -560,8 +560,8 @@ mod tests {
         )
         .unwrap();
         assert!(config.launch.vsync);
-        assert_eq!(values["frame_warp"], "on");
-        assert_eq!(values["upscaler"], "dlss");
+        assert_eq!(values["motion_blur"], "off");
+        assert_eq!(values["upscaler"], "fsr");
         let (config, _) = edit(base, config, Action::Rename("High quality".into())).unwrap();
         assert_eq!(config.active_profile, "High quality");
         let (config, values) = edit(base, config, Action::Delete).unwrap();

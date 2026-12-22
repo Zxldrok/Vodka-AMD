@@ -234,21 +234,6 @@ test('a partial trim leaves the warning in the meter and the confirmation with U
   assert.doesNotMatch(app.renderFitHint(), /Likely too much/)
 })
 
-test('a trim turns Ray Reconstruction off before it lowers the preset', () => {
-  const app = fixture()
-  app.config = config({ resolution: '3840x2160' })
-  app.values = {}
-  app.applyGraphicsPreset('quality')
-  Object.assign(app.values, { ray_reconstruction: 'on', frame_generation: 'off' })
-  assert.equal(app.currentFit().verdict, 'over')
-  const before = structuredClone(app.values)
-  app.handleFitAction('trim-fit')
-  assert.notEqual(app.currentFit().verdict, 'over')
-  assert.deepEqual(app.values, { ...before, ray_reconstruction: 'off' })
-  app.handleFitAction('undo-fit')
-  assert.deepEqual(app.values, before)
-})
-
 test('an untouched partial tier trim keeps Undo even with more granular trims available', () => {
   const app = fixture()
   app.config = config({ resolution: '3840x2160', cardBudget: 5000 })
@@ -569,17 +554,16 @@ test('Auto with Ultrawide shows and budgets the native display size', () => {
 test('Series S at Max FPS still offers granular Trim and Undo when over budget', () => {
   const app = fixture()
   app.config = config()
-  app.config.launch.cardBudget = 6100
-  app.values = { neural_rendering: 'on', ray_reconstruction: 'on' }
+  app.config.launch.cardBudget = 5500
+  app.values = {}
   app.applyGraphicsPreset('max-fps')
   const original = { ...app.values }
   assert.equal(app.currentFit().verdict, 'over')
   assert.match(app.renderFitHint(), /trim-fit/)
   app.handleFitAction('trim-fit')
-  assert.deepEqual({ ...app.writes.at(-1) }, { neural_rendering: 'off' })
+  assert.deepEqual({ ...app.writes.at(-1) }, { texture_detail: '2 levels down' })
   assert.notEqual(app.currentFit().verdict, 'over')
   assert.equal(app.activeConsoleProfile(), 'series-s')
-  assert.equal(app.graphicsPresets().find(app.matchesPreset).id, 'max-fps')
   assert.match(app.renderFitHint(), /undo-fit/)
   app.handleFitAction('undo-fit')
   assert.deepEqual(app.values, original)

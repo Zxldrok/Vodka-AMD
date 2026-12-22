@@ -5,10 +5,10 @@ Downloads and verifies the Windows x64 runtimes from their publishers.
 Directory containing vodka.exe. Defaults to the parent of the scripts directory.
 .PARAMETER Components
 Runtimes to install as an array or comma-separated list.
-Defaults to D3D12, DLSS, Streamline, MFG, FSR, XeSS, and SDL3.
+Defaults to D3D12, FSR, XeSS, and SDL3.
 Use DLSSRR, DLSSLATEWARP, and DLSSINT8 to install the optional DLSS runtimes.
 .EXAMPLE
-.\scripts\get-runtimes.ps1 -Components D3D12,DLSS,Streamline,MFG,SDL3
+.\scripts\get-runtimes.ps1 -Components D3D12,FSR,SDL3
 .EXAMPLE
 .\scripts\get-runtimes.ps1 -Components DLSSRR,DLSSINT8
 .EXAMPLE
@@ -21,7 +21,7 @@ param(
         param($command, $parameter, $word)
         'D3D12', 'DLSS', 'DLSSRR', 'DLSSLATEWARP', 'DLSSINT8', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3' -like "$word*"
     })]
-    [string[]]$Components = @('D3D12', 'DLSS', 'Streamline', 'MFG', 'FSR', 'XeSS', 'SDL3'),
+    [string[]]$Components = @('D3D12', 'FSR', 'XeSS', 'SDL3'),
     [switch]$Help
 )
 

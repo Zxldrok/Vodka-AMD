@@ -89,25 +89,6 @@ test('Graphics controls wait for GPU detection before accepting Auto or reset, t
   }
 })
 
-test('NVIDIA, unknown and failed probes unlock Auto without rewriting high multipliers', async () => {
-  for (const gpu of [nvidia, { gpu: null }, undefined]) {
-    const app = detecting('Play', { frame_generator: 'xess', frame_generation: '4x' })
-    if (gpu) {
-      app.probe.resolve(gpu)
-      await app.done
-    } else {
-      app.probe.reject(new Error('GPU unavailable'))
-      await assert.rejects(app.done, /GPU unavailable/)
-      assert.equal(app.compactGpuName(undefined), 'No GPU reported')
-    }
-    assert.match(app.html, /frame_generation-enabled/)
-    assert.equal(app.flashes.length, 0)
-    app.saveTitleSetting('frame_generator', 'default')
-    assert.deepEqual(app.batch, { frame_generator: 'default' })
-    assert.equal(app.settingValue('frame_generation'), '4x')
-  }
-})
-
 test('probe completion cannot edit an Auto profile loaded during startup or undo a later Off choice', async () => {
   const app = detecting('Settings', { frame_generator: 'xess', frame_generation: '3x' })
   app.config.paths.dataDir = 'B'
@@ -161,68 +142,6 @@ test('Auto on AMD, explicit FSR and XeSS off Intel clamp high multipliers', () =
     app.saveTitleSetting('frame_generator', generator)
     assert.deepEqual(app.batch, { frame_generator: generator, frame_generation: '2x' })
     assert.equal(app.settingValue('frame_generation'), '2x')
-  }
-})
-
-test('Auto preserves the multiplier on NVIDIA and unknown GPUs, and valid choices stay untouched', () => {
-  for (const [gpu, generator, amount] of [
-    [nvidia, 'default', '4x'], [undefined, 'default', '4x'], [{ gpu: 'Unknown' }, 'default', '4x'],
-    [intel, 'xess', '4x'], [amd, 'default', '2x'], [amd, 'default', 'off'],
-  ]) {
-    const app = launcher(gpu, { frame_generator: 'dlss', frame_generation: amount })
-    app.saveTitleSetting('frame_generator', generator)
-    assert.equal(app.settingValue('frame_generation'), amount)
-    assert.deepEqual(app.batch, { frame_generator: generator })
-  }
-})
-
-test('manual multipliers and INT8 changes save only the effective unlocker and refresh its warning', () => {
-  for (const arch of ['ada', 'blackwell', 'ampere', 'turing']) {
-    const app = launcher({ ...nvidia, arch }, { neural_rendering: 'on' })
-    const launch = { useMfgUnlocker: true, dlssInt8: 'off' }
-    const writes = []
-    Object.assign(app, {
-      hardwarePending: false, config: { launch }, tx: String, launchFields: [],
-      saveConfig: async () => { writes.push({ ...launch }) }, refreshSettingsViewPreservingFocus() {},
-    })
-    const older = ['ampere', 'turing'].includes(arch)
-    for (const value of ['2x', '3x', '4x', '2x']) {
-      app.saveSegmentedSetting('frame_generation', value)
-      const unlock = older || (arch === 'ada' && value !== '2x')
-      assert.equal(launch.useMfgUnlocker, unlock)
-      assert.equal(app.getFieldDimState('useMfgUnlocker').disabled, !unlock)
-      assert.equal(app.neuralRenderingWarning().includes('openNR'), unlock)
-    }
-    app.values.upscaler = 'fsr'
-    assert.equal(app.getFieldDimState('dlssInt8').disabled, !older)
-    assert.equal(app.getFieldDimState('ray_reconstruction').disabled, true)
-    app.setLaunchOptionValue('dlssInt8', 'm-int8')
-    assert.equal(writes.at(-1).useMfgUnlocker, false)
-    assert.equal(app.getFieldDimState('useMfgUnlocker').disabled, true)
-    assert.equal(app.neuralRenderingWarning(), '')
-    app.setLaunchOptionValue('dlssInt8', 'off')
-    assert.equal(writes.at(-1).useMfgUnlocker, older)
-    app.saveSegmentedSetting('frame_generator', 'fsr')
-    assert.equal(app.getFieldDimState('dlssInt8').disabled, true)
-    assert.equal(launch.useMfgUnlocker, older, 'FSR keeps the choice for the next switch to DLSS')
-    // With openNR on, the unlocker loads only for a saved DLSS choice.
-    assert.equal(app.getFieldDimState('useMfgUnlocker').disabled, true)
-    app.values.neural_rendering = 'off'
-    assert.equal(app.getFieldDimState('useMfgUnlocker').disabled, !older)
-    app.values.neural_rendering = 'on'
-    assert.equal(app.neuralRenderingWarning(), '')
-    app.saveSegmentedSetting('frame_generator', 'dlss')
-    assert.equal(launch.useMfgUnlocker, older)
-    app.saveSegmentedSetting('frame_generation', 'default')
-    assert.equal(launch.useMfgUnlocker, older, 'RTX 20/30 stay ready while frame generation is off')
-    assert.equal(app.getFieldDimState('useMfgUnlocker').disabled, true)
-    app.values.neural_rendering = 'off'
-    assert.equal(app.getFieldDimState('useMfgUnlocker').disabled, !older)
-    app.values.neural_rendering = 'on'
-    assert.equal(app.neuralRenderingWarning(), '')
-    launch.useMfgUnlocker = false
-    app.saveSegmentedSetting('frame_generation', 'off')
-    assert.equal(launch.useMfgUnlocker, false, 'turning frame generation off never opts back in')
   }
 })
 
@@ -368,77 +287,6 @@ test('Neural Rendering is opt-in on eligible native RTX GPUs with an upscaler an
   app.saveTitleSetting('neural_rendering_scale', '25%')
   assert.deepEqual(app.batch, { neural_rendering_scale: '25%' })
   assert.equal(app.settingValue('neural_rendering'), 'on')
-})
-
-test('Frame Warp works with DLSS or Auto Frame Generation on NVIDIA regardless of upscaler brand', () => {
-  for (const upscaler of ['default', 'dlss', 'fsr', 'xess']) {
-    for (const frame_generator of ['dlss', 'default']) {
-      for (const frame_generation of ['2x', '3x', '4x']) {
-        const app = launcher(nvidia, { upscaler, frame_generator, frame_generation, frame_warp: 'off' })
-        app.config = { launch: {} }
-        const dim = app.getFieldDimState('frame_warp')
-        assert.equal(dim.disabled, false, [upscaler, frame_generator, frame_generation].join(' '))
-        assert.equal(dim.offHint, undefined)
-        assert.equal(app.getFieldDimState('frame_warp_reach').disabled, true)
-        app.saveTitleSetting('frame_warp', 'on')
-        assert.deepEqual(app.batch, { frame_warp: 'on' })
-        assert.equal(app.getFieldDimState('frame_warp_reach').disabled, false)
-      }
-    }
-  }
-})
-
-test('FSR and XeSS block Frame Warp only while generating frames and allow clearing a saved conflict', () => {
-  for (const frame_generator of ['fsr', 'xess']) {
-    const saved = launcher(nvidia, { upscaler: 'dlss', frame_generator, frame_generation: '2x', frame_warp: 'on' })
-    saved.config = { launch: {} }
-    assert.equal(saved.getFieldDimState('frame_warp').disabled, false, frame_generator)
-    assert.equal(saved.getFieldDimState('frame_warp_reach').disabled, true, frame_generator)
-    saved.saveTitleSetting('frame_warp', titleSwitchOff.frame_warp)
-    assert.deepEqual(saved.batch, { frame_warp: 'off' })
-    const blocked = saved.getFieldDimState('frame_warp')
-    assert.equal(blocked.disabled, true, frame_generator)
-    assert.equal(blocked.offHint, 'Frame Warp with Frame Generation requires DLSS Frame Generation.')
-
-    for (const off of ['off', 'default']) {
-      saved.saveTitleSetting('frame_generation', off)
-      assert.equal(saved.getFieldDimState('frame_warp').disabled, false, frame_generator)
-    }
-  }
-})
-
-test('Frame Warp reports GPU and upscaler requirements before generator conflicts', () => {
-  for (const [gpu, upscaler, hint] of [
-    [amd, 'fsr', friendlyDescriptions.frame_warp],
-    [intel, 'off', friendlyDescriptions.frame_warp],
-    [nvidia, 'off', 'Choose DLSS, FSR or XeSS to adjust this.'],
-  ]) {
-    const app = launcher(gpu, { upscaler, frame_generator: 'fsr', frame_generation: '2x' })
-    app.config = { launch: {} }
-    const dim = app.getFieldDimState('frame_warp')
-    assert.equal(dim.disabled, true)
-    assert.equal(dim.offHint, hint)
-  }
-})
-
-test('Frame Warp is an NVIDIA switch that can always be turned off', () => {
-  assert.equal(titleSwitchOff.frame_warp, 'off')
-  for (const gpu of [nvidia, amd, intel, undefined]) {
-    for (const upscaler of ['default', 'dlss', 'fsr', 'xess', 'off']) {
-      const app = launcher(gpu, { upscaler })
-      app.config = { launch: {} }
-      const unavailable = gpu !== nvidia || upscaler === 'off'
-      assert.equal(app.getFieldDimState('frame_warp').disabled, unavailable)
-      assert.equal(app.getFieldDimState('frame_warp_reach').disabled, true)
-      app.saveTitleSetting('frame_warp', 'on')
-      assert.deepEqual(app.batch, { frame_warp: 'on' })
-      assert.equal(app.getFieldDimState('frame_warp').disabled, false)
-      assert.equal(app.getFieldDimState('frame_warp_reach').disabled, unavailable)
-      app.saveTitleSetting('frame_warp', titleSwitchOff.frame_warp)
-      assert.deepEqual(app.batch, { frame_warp: 'off' })
-      assert.equal(app.getFieldDimState('frame_warp_reach').disabled, true)
-    }
-  }
 })
 
 test('the FPS cap control offers exactly the runtime frame_rate choices, 120 included', async () => {

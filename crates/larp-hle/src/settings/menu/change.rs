@@ -14,7 +14,7 @@ pub(super) fn default_value(s: &State, opt: &Opt) -> Option<f64> {
         Target::Upscaler => Some(f64::from(larp_gpu::dlss::default_upscaler())),
         Target::UpscalerScale => Some(f64::from(larp_gpu::dlss::default_scale(crate::console::current()))),
         Target::FrameGenerator => {
-            Some(s.menu.frame_gen.auto.unwrap_or(larp_gpu::dlssfg::Backend::Dlss).setting())
+            Some(s.menu.frame_gen.auto.unwrap_or(larp_gpu::dlssfg::Backend::Fsr).setting())
         }
         Target::RainFix => {
             let on = crate::settings::rain_fix_default(std::env::var("LARP_RAIN_FIX").ok().as_deref());

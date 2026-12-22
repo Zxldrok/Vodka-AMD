@@ -75,6 +75,18 @@ pub(crate) struct TranslatorPolicy {
     pub promoted_cbv_shift: bool,
 }
 
+/// Pixel programs whose killed lanes leave at the kill on native RDNA 3 and 4.
+const RADEON_KILL_EXCLUSIONS: [u64; 6] = [
+    // #1928 and VGLALALA's vodka-rdna #87: tinted car glass.
+    0xc5d4_ff74_b695_d1f2,
+    // VGLALALA, vodka-rdna #63: reported in 0x887A0006 device hangs.
+    0x35df_f737_5942_8365,
+    0x43fc_2af1_f709_20f1,
+    0x59b1_ba49_4f18_c894,
+    0xb375_6505_5f2f_7d3b,
+    0xc10e_7d95_d826_6d2a,
+];
+
 impl TranslatorPolicy {
     fn resolve(
         wine: bool,
@@ -82,20 +94,20 @@ impl TranslatorPolicy {
         family: GpuFamily,
         read: impl Fn(&str) -> Result<String, VarError>,
     ) -> Self {
-        let enabled = |name| read(name).is_ok_and(|v| v.trim() == "1");
+        let amd_default = |name| match read(name).as_deref().map(str::trim) {
+            Ok("1") => true,
+            Ok("0") => false,
+            _ => native_amd,
+        };
         Self {
             wine,
             // VGLALALA, vodka-rdna #164. Keep Wine on the original CFG.
-            join_edges: match read("LARP_JOIN_EDGES").as_deref().map(str::trim) {
-                Ok("1") => true,
-                Ok("0") => false,
-                _ => native_amd,
-            },
-            loop_exit: enabled("LARP_LOOP_EXIT"),
-            uniform_first_lane: enabled("LARP_UNIFORM_FIRST_LANE"),
-            // #1928 and VGLALALA's vodka-rdna #87: native glass only.
+            join_edges: amd_default("LARP_JOIN_EDGES"),
+            // vodka-rdna #159: fewer register spills in Radeon compute shaders.
+            loop_exit: amd_default("LARP_LOOP_EXIT"),
+            uniform_first_lane: amd_default("LARP_UNIFORM_FIRST_LANE"),
             kill_exclusions: if native_amd && family != GpuFamily::Rdna2 {
-                &[0xc5d4_ff74_b695_d1f2]
+                &RADEON_KILL_EXCLUSIONS
             } else {
                 &[]
             },
@@ -199,7 +211,6 @@ pub(crate) struct HostPolicy {
     /// Maximum builds between UAV barriers, or zero for hazard-based ordering only.
     pub rt_max_concurrent_builds: u32,
     pub stage_post_build_in_vram: bool,
-    pub rr_preset_f_driver_check: bool,
     // Snapshot for reporting. The translator owns this switch and its override.
     pub bvh_fences: bool,
 }
@@ -307,7 +318,6 @@ impl HostPolicy {
                 Some("1") => true,
                 _ => rdna2,
             },
-            rr_preset_f_driver_check: native_nvidia,
             bvh_fences: amd,
         }
     }
@@ -490,21 +500,10 @@ pub(crate) fn policy() -> &'static HostPolicy {
     HOST.get().unwrap_or_else(|| &UNSELECTED)
 }
 
-/// For wording only: the host device is on an NVIDIA GPU.
-pub(crate) fn nvidia() -> bool {
-    policy().vendor == Vendor::Nvidia
-}
-
 /// Graphics shaders on NVIDIA use a runtime-zero CBV row offset (#2811).
 /// Queries the published translator fact so offline/stand-in and live hosts agree.
 pub(crate) fn dynamic_graphics_user_rows() -> bool {
     emit::host_nvidia()
-}
-
-/// For wording only: the host device is on an RTX 50 GPU, which has every
-/// DLSS frame generation rate natively.
-pub(crate) fn blackwell_gpu() -> bool {
-    policy().family == GpuFamily::NvidiaBlackwell
 }
 
 /// Before any worker, heap probe or cache key (vodka-rdna 830c64b, 48f5910).
@@ -1115,15 +1114,24 @@ mod tests {
     }
 
     #[test]
-    fn join_edges_overrides_do_not_enable_loop_experiments() {
+    fn translator_overrides_are_independent_and_default_to_native_amd() {
         for (vendor, wine) in [(Vendor::Amd, false), (Vendor::Amd, true), (Vendor::Nvidia, false)] {
             for setting in [" 0 ", "1", "bad"] {
                 let facts = HostPolicy::detect(vendor, 0x744c, "", wine, || None, |name| {
                     if name == "LARP_JOIN_EDGES" { Ok(setting.into()) } else { Err(VarError::NotPresent) }
                 }).translator;
                 assert_eq!(facts.join_edges, setting == "1" || (setting == "bad" && vendor == Vendor::Amd && !wine));
-                assert!(!facts.loop_exit && !facts.uniform_first_lane);
+                let native_amd = vendor == Vendor::Amd && !wine;
+                assert_eq!((facts.loop_exit, facts.uniform_first_lane), (native_amd, native_amd));
             }
+        }
+        for name in ["LARP_LOOP_EXIT", "LARP_UNIFORM_FIRST_LANE"] {
+            let facts = HostPolicy::detect(Vendor::Amd, 0x7590, "", false, || None, |k| {
+                if k == name { Ok("0".into()) } else { Err(VarError::NotPresent) }
+            }).translator;
+            assert_eq!(facts.loop_exit, name != "LARP_LOOP_EXIT");
+            assert_eq!(facts.uniform_first_lane, name != "LARP_UNIFORM_FIRST_LANE");
+            assert!(facts.join_edges);
         }
     }
 
@@ -1144,11 +1152,14 @@ mod tests {
             assert_eq!(simulated.facts.wine, fixture.wine);
             use TranslationProfile::*;
             assert_eq!(simulated.facts.join_edges, matches!(profile, Amd | AmdRdna2 | AmdRdna4));
-            assert!(!simulated.facts.loop_exit && !simulated.facts.uniform_first_lane);
-            let excluded: &[u64] = if matches!(profile, Amd | AmdRdna4) { &[0xc5d4_ff74_b695_d1f2] } else { &[] };
+            let native_amd = matches!(profile, Amd | AmdRdna2 | AmdRdna4);
+            assert_eq!((simulated.facts.loop_exit, simulated.facts.uniform_first_lane), (native_amd, native_amd));
+            let excluded: &[u64] = if matches!(profile, Amd | AmdRdna4) { &RADEON_KILL_EXCLUSIONS } else { &[] };
             assert_eq!(simulated.facts.kill_exclusions, excluded);
             assert_eq!(simulated.kills.as_deref(), match profile {
-                Amd | AmdRdna4 => Some("all-but:c5d4ff74b695d1f2"),
+                Amd | AmdRdna4 => Some(
+                    "all-but:35dff73759428365,43fc2af1f70920f1,59b1ba494f18c894,b37565055f2f7d3b,c10e7d95d8266d2a,c5d4ff74b695d1f2"
+                ),
                 AmdWine => Some("all"),
                 Nvidia | AmdRdna2 => None,
             });
@@ -1388,7 +1399,6 @@ mod tests {
         let mut exceptions = vec![
             // Exact existing selector reads and publication sites.
             ("host.rs", "crate::vendor::driver_labels(vendor, version)"),
-            ("aftermath.rs", "if crate::host::on_wine() {"),
             (
                 "allocators.rs",
                 "let after = retirement_limit(asked.as_deref(), crate::host::on_wine());",
@@ -1402,10 +1412,6 @@ mod tests {
             (
                 "descriptor.rs",
                 "larp_shader::emit::set_view_title_limit(host::title_end(null_slot.saturating_add(1)));",
-            ),
-            (
-                "dlss/nr/runtime.rs",
-                "let card = card(Vendor::from(desc.VendorId), crate::host::on_wine(), &model)",
             ),
             ("drivercache.rs", "if crate::host::on_wine() {"),
             (
@@ -1427,7 +1433,6 @@ mod tests {
             ),
             ("host.rs", "let wine = on_wine();"),
             ("host.rs", "let wine = on_wine();"),
-            ("nvprofile.rs", "if crate::host::on_wine() {"),
             ("pipeline/blobs.rs", "if !crate::host::on_wine() {"),
             ("pipeline/blobs.rs", "if !crate::host::on_wine() {"),
             (
@@ -1444,7 +1449,6 @@ mod tests {
                 "let mb = worker_stack_mb(crate::host::on_wine(), std::env::var(\"LARP_WORKER_STACK_MB\").ok().as_deref());",
             ),
             ("shader_replace.rs", "crate::host::on_wine(),"),
-            ("streamline.rs", "if !crate::host::on_wine() {"),
             ("watch.rs", "None if crate::host::on_wine() => 20.0,"),
             (
                 "shader/emit/bitcode/opt.rs",
@@ -1614,23 +1618,9 @@ mod tests {
             ("dxgi.rs", "vendor: crate::vendor::AMD,"),
             (
                 "host.rs",
-                "if crate::vendor::Vendor::from(vendor) == crate::vendor::Vendor::Nvidia {",
-            ),
-            (
-                "host.rs",
                 "if crate::vendor::Vendor::from(desc.VendorId) != crate::vendor::Vendor::Amd",
             ),
-            ("host.rs", "if policy.vendor == crate::vendor::Vendor::Nvidia {"),
             // Vendor-specific SDK eligibility and replay adapter verification.
-            (
-                "dlss.rs",
-                "if crate::vendor::policy().vendor != crate::vendor::Vendor::Nvidia {",
-            ),
-            ("dlss/nr/runtime.rs", "if vendor != Vendor::Nvidia || wine {"),
-            (
-                "reflex.rs",
-                "if crate::vendor::policy().vendor != crate::vendor::Vendor::Nvidia {",
-            ),
             (
                 "sharpen/replay/telemetry.rs",
                 "if crate::vendor::Vendor::from(desc.VendorId) == crate::vendor::Vendor::Nvidia {",
@@ -1655,7 +1645,7 @@ mod tests {
                     );
                     if matches!(
                         file.as_str(),
-                        "vendor.rs" | "framewarp/field/tests.rs" | "host/wait_test_support.rs"
+                        "vendor.rs" | "host/wait_test_support.rs"
                     ) {
                         continue;
                     }

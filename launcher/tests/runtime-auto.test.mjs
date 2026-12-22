@@ -234,7 +234,7 @@ test('offline failure includes the reason and suppresses automatic retries until
   await s.start()
   assert.deepEqual(s.calls, ['streamline', 'runtime_status'])
   assert.equal(s.warnings.length, 1)
-  assert.match(s.warnings[0], /DLSS Frame Gen.*System.*offline/)
+  assert.match(s.warnings[0], /streamline.*System.*offline/)
   assert.equal(s.runtimeAuto.manages('streamline'), false)
   s.values.gamma = '1.1'
   s.runtimeAuto.changed()

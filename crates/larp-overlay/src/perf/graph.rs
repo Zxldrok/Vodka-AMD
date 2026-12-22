@@ -171,7 +171,7 @@ mod tests {
     fn spikes_contrast_with_preset_and_custom_accents() {
         for preset in ["ember", "obsidian", "paper", "vice", "ocean", "leonida", "zinc", "chalk", "ink"] {
             let t = Theme::parse(preset);
-            let expected = if matches!(preset, "vice" | "ink") { t.warn } else { t.danger };
+            let expected = if matches!(preset, "ember" | "vice" | "ink") { t.warn } else { t.danger };
             assert_eq!(spike_color(&t), expected, "{preset}");
         }
         let custom = Theme::parse("ocean;danger=#18e0cf;warn=#18e0d0");
@@ -190,7 +190,7 @@ mod tests {
             let width = picture.width as usize;
             for range in [axis..axis + 4, width - 4..width] {
                 let colored_rows = picture.pixels.chunks_exact(width)
-                    .filter(|row| row[range.clone()].contains(&Theme::EMBER.danger.0)).count();
+                    .filter(|row| row[range.clone()].contains(&spike_color(&Theme::EMBER).0)).count();
                 assert!(colored_rows >= 5, "only {colored_rows} rows at {range:?}");
             }
             view.full = Some(Box::default());
@@ -251,7 +251,7 @@ mod tests {
         let picture = canvas.finish(0.0);
         let mut plot = picture.pixels.chunks_exact(281).skip(CAPTION as usize);
         // Above the 16 ms trace only the narrow spike should disturb the panel.
-        assert!(plot.next().unwrap()[132..149].contains(&theme.danger.0));
+        assert!(plot.next().unwrap()[132..149].contains(&spike_color(&theme).0));
         for row in plot.take(81) {
             assert!(row[..130].iter().chain(&row[151..]).all(|&pixel| pixel == theme.panel.0));
         }

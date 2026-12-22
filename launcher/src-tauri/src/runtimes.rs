@@ -15,16 +15,6 @@ use zip::ZipArchive;
 
 const MAX_DOWNLOAD: u64 = 512 * 1024 * 1024;
 const MAX_MEMBER: u64 = 192 * 1024 * 1024;
-const NR_DLL: &str = "nvngx_dlssnr.dll";
-// Only the pinned NR archive and its two known DLLs need higher limits.
-const NR_ARCHIVE_SIZE: u64 = 745_405_590;
-const NR_MAX_MEMBER: u64 = 276_162_560;
-
-#[cfg(windows)]
-const NR_ARCHIVE: Source = Source::Archive {
-    url: "https://github.com/ShyVortex/dlss-unlocked/releases/download/NR-v0.10.11/dlss-unlocked-standalone-NR-v0.10.11.zip",
-    pin: Some("ccdaeed76f8a1cf4247909b11635b79aa23a727012a7baf867c8b4796f7488e4"),
-};
 
 struct Member {
     name: &'static str,
@@ -33,14 +23,6 @@ struct Member {
 }
 
 impl Member {
-    fn size_limit(&self) -> u64 {
-        if self.name == NR_DLL {
-            NR_MAX_MEMBER
-        } else {
-            MAX_MEMBER
-        }
-    }
-
     const fn new(name: &'static str, in_archive: &'static str, sha256: &'static str) -> Self {
         Self {
             name,
@@ -67,20 +49,6 @@ struct Package {
     folder: &'static str,
     source: Source,
     members: &'static [Member],
-}
-
-impl Package {
-    fn is_nr(&self) -> bool {
-        matches!(self.id, "dlss-nr" | "dlss-nr-compat")
-    }
-
-    fn download_limit(&self) -> u64 {
-        if self.is_nr() {
-            NR_ARCHIVE_SIZE
-        } else {
-            MAX_DOWNLOAD
-        }
-    }
 }
 
 const PACKAGES: &[Package] = &[
@@ -125,134 +93,6 @@ const PACKAGES: &[Package] = &[
                 "sdl3-license.txt",
                 "LICENSE.txt",
                 "1c040b8271b37e5076359f8fd54240e371114112924d2df81ef87c7d6a1dfdfd",
-            ),
-        ],
-    },
-    Package {
-        id: "dlss",
-        title: "NVIDIA DLSS 310.9.16",
-        detail: "DLSS upscaling for GeForce RTX.",
-        folder: "dlss",
-        source: Source::Files {
-            base: "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel",
-        },
-        members: &[Member::new(
-            "nvngx_dlss.dll",
-            "",
-            "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e",
-        )],
-    },
-    Package {
-        id: "dlss-rr",
-        title: "NVIDIA DLSS Ray Reconstruction 310.9.16",
-        detail: "Reduces noise in reflections and lighting on RTX cards.",
-        folder: "dlss",
-        source: Source::Files {
-            base: "https://github.com/NVIDIA/DLSS/raw/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel",
-        },
-        members: &[Member::new(
-            "nvngx_dlssd.dll",
-            "",
-            "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee",
-        )],
-    },
-    Package {
-        id: "dlss-latewarp",
-        title: "NVIDIA Reflex 2 Frame Warp 310.7",
-        detail: "Reduces camera input latency on RTX cards (optional).",
-        folder: "dlss",
-        source: Source::Files {
-            base: "https://github.com/skuza-oss/vodka-runtimes/releases/download/latewarp-310.7",
-        },
-        members: &[Member::new(
-            "nvngx_latewarp.dll",
-            "",
-            "4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2",
-        )],
-    },
-    // The two openNR 310.9.16 reference hashes identify the signed input and
-    // unsigned FP16 output. Never put the latter on the NGX search path.
-    #[cfg(windows)]
-    Package {
-        id: "dlss-nr",
-        title: "DLSS 5 Neural Rendering 310.9.16 (RTX 50, NVIDIA-signed)",
-        detail: "Experimental",
-        folder: "dlss",
-        source: NR_ARCHIVE,
-        members: &[Member::new(
-            NR_DLL,
-            "OptiScaler/streamline/nvngx_dlssnr.dll",
-            "2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f",
-        )],
-    },
-    #[cfg(windows)]
-    Package {
-        id: "dlss-nr-compat",
-        title: "DLSS 5 Neural Rendering 310.9.16 (RTX 20/30/40, unsigned openNR)",
-        detail: "Experimental",
-        folder: "dlss-nr-compat",
-        source: NR_ARCHIVE,
-        members: &[Member::new(
-            NR_DLL,
-            NR_DLL,
-            "cdfa6c1ec784867182164c7836f324f087b5c9f374d0c9fe46f54999feabf3ed",
-        )],
-    },
-    Package {
-        id: "dlss-int8",
-        title: "DLSS INT8 Accelerator 0.4.3-bugfix2",
-        detail: "Speeds up DLSS on RTX 20 and 30 series cards.",
-        folder: "dlss-int8",
-        source: Source::Archive {
-            url: "https://github.com/sdli1995/dlssg_for_sm86/releases/download/0.4.3-bugfix2/dlssg-release-0.4.3-bugfix2-x64.zip",
-            pin: Some("032735c063d372d52961ca4583d449fa2f800be74d5d6373da3ee9b574bc0860"),
-        },
-        members: &[
-            // Use a private name so Windows only loads the DLL when VODKA requests it.
-            Member::new(
-                "dlssg_sm86.dll",
-                "version.dll",
-                "898190fe1521027cd6b3a2a881a2558a993be7dbf9c94ec90c6128e36f634a56",
-            ),
-            Member::new(
-                "dlssg_sm86/backend/sm86_backend.dll",
-                "dlssg_sm86/backend/sm86_backend.dll",
-                "2e73ff16db16cf75bd9aecfdbe918520c112db4595572602bab0be311e472fdb",
-            ),
-            Member::new(
-                "dlssg_sm86/kernels/fg_kernels.dll",
-                "dlssg_sm86/kernels/fg_kernels.dll",
-                "1b98a185873edefbfac0fbc2874b1da85289b84c963d340f87c7cc5e7eaff7b3",
-            ),
-            Member::new(
-                "dlssg_sm86/runtime/nvngx_dlssg.dll",
-                "dlssg_sm86/runtime/nvngx_dlssg.dll",
-                "cadee1aa6db3907babdc3285da2aebc4553d92b89c38ba3eae8abd8bba1bea72",
-            ),
-            Member::new(
-                "dlssg_sm86/sr/nvngx_dlss.dll",
-                "dlssg_sm86/sr/nvngx_dlss.dll",
-                "858ccff96360c3098db9264cd6f13d04a027e09b6ce7ad5bbc297570e824b4f2",
-            ),
-            Member::new(
-                "dlssg_sm86/sr/sr_kernels.dll",
-                "dlssg_sm86/sr/sr_kernels.dll",
-                "da77fb2ee39137145545511b68a179c85942b32615ddc615dcc4807a9c48801c",
-            ),
-            Member::new(
-                "dlssg_sm86/rr/nvngx_dlssd.dll",
-                "dlssg_sm86/rr/nvngx_dlssd.dll",
-                "8be37e0da7a04852a84e45315f7d231ca59a3c3c71f6b4ea9680e883966b3cbf",
-            ),
-            Member::new(
-                "dlssg_sm86/rr/rr_kernels.dll",
-                "dlssg_sm86/rr/rr_kernels.dll",
-                "66450c1e516c8341323adb95eb4b872b8165ee6bec0edc0c7919368c94d4cc7a",
-            ),
-            Member::new(
-                "THIRD_PARTY_NOTICES.txt",
-                "THIRD_PARTY_NOTICES.txt",
-                "4963071aad4988b4b2323a35eb36ae0fbb23faba3d50be03cf0d85313f5206b9",
             ),
         ],
     },
@@ -313,64 +153,6 @@ const PACKAGES: &[Package] = &[
                 "784be42c39a4a4d03cf85d88e15e59d75828fca773ce45b8dbfffbd7eaf208df",
             ),
         ],
-    },
-    Package {
-        id: "streamline",
-        title: "NVIDIA Streamline 2.14.16",
-        detail: "DLSS frame generation and NVIDIA Reflex.",
-        folder: "streamline",
-        source: Source::Archive {
-            url: "https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip",
-            pin: Some("32041e51db0cab709a271b72a352281b690c2abbd669a827809401a5dd23956b"),
-        },
-        // Member pins come from the archive verified against the release pin above.
-        members: &[
-            Member::new(
-                "sl.interposer.dll",
-                "bin/x64/sl.interposer.dll",
-                "b1d7395aebd7b9722841d64dcf7433680020b6a8e421f851c16d5ba0c2182edf",
-            ),
-            Member::new(
-                "sl.common.dll",
-                "bin/x64/sl.common.dll",
-                "38eea3b4209afc455636ea372b5933d65fcc13becec6c84d101dcfc4d8648f75",
-            ),
-            Member::new(
-                "sl.dlss_g.dll",
-                "bin/x64/sl.dlss_g.dll",
-                "3ed9538df724993bea8a050195a6a78b9c8c8a566d5b05ade477aab3c390e90f",
-            ),
-            Member::new(
-                "sl.reflex.dll",
-                "bin/x64/sl.reflex.dll",
-                "443577e869352436ff7ec8f4d9c90418d3e95368436ce219261e0f4f07a38122",
-            ),
-            Member::new(
-                "sl.pcl.dll",
-                "bin/x64/sl.pcl.dll",
-                "5698c38e722318681f215c9fe68e45b9bedd51378acc699d8eee26e961e57770",
-            ),
-            Member::new(
-                "nvngx_dlssg.dll",
-                "bin/x64/nvngx_dlssg.dll",
-                "8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7",
-            ),
-        ],
-    },
-    Package {
-        id: "mfg",
-        title: "Universal MFG-Unlocker 1.7.3",
-        detail: "Enables DLSS frame generation on RTX 20, 30 and 40 series cards.",
-        folder: "mfg",
-        source: Source::Archive {
-            url: "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.7.3/MFGUnlocker-v1.7.3.zip",
-            pin: Some("004a22747fd00aa0ea906b5d9a6f2f7ef35578631b7f3849da73cba811cd1222"),
-        },
-        members: &[Member::new(
-            "MFGUnlocker.dll",
-            "MFGUnlocker.dll",
-            "ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c",
-        )],
     },
 ];
 
@@ -470,7 +252,7 @@ fn status(root: &Path, package: &Package) -> Status {
             missing.push(member.name);
         } else if !File::open(file)
             .ok()
-            .and_then(|file| hash(file, member.size_limit()).ok())
+            .and_then(|file| hash(file, MAX_MEMBER).ok())
             .is_some_and(|actual| actual.eq_ignore_ascii_case(member.sha256))
         {
             mismatched.push(member.name);
@@ -608,7 +390,7 @@ fn download(
             .and_then(reqwest::Response::error_for_status)
             .map_err(|error| problem(&error))?;
         let total = response.content_length();
-        let limit = package.download_limit();
+        let limit = MAX_DOWNLOAD;
         ensure!(total.is_none_or(|bytes| bytes <= limit), "{name} exceeds the download size limit");
         let mut file = NamedTempFile::new_in(dir)?;
         let mut bytes = 0;
@@ -635,7 +417,7 @@ fn download(
 fn stage(mut source: impl Read, parent: &Path, member: &Member) -> Result<NamedTempFile> {
     // Stage on the runtime filesystem so persisting into a subdirectory is atomic.
     let mut output = NamedTempFile::new_in(parent)?;
-    let limit = member.size_limit();
+    let limit = MAX_MEMBER;
     let bytes = std::io::copy(&mut source.by_ref().take(limit + 1), &mut output)?;
     ensure!(
         bytes <= limit,
@@ -658,7 +440,7 @@ fn extract<'a>(
 ) -> Result<Staged<'a>> {
     if let Source::Archive { pin: Some(pin), .. } = package.source {
         verify(
-            &hash(&mut archive, package.download_limit())?,
+            &hash(&mut archive, MAX_DOWNLOAD)?,
             pin,
             "the runtime archive",
         )?;
@@ -798,42 +580,10 @@ pub(crate) fn open_runtime_folder(larp_exe: PathBuf, id: Option<String>) -> crat
     })())
 }
 
-// Keep the two NR directories distinct even if one is a junction to the
-// other. Deny directory renames but allow staging and renaming files inside.
-fn prepare_dir(root: &Path, package: &Package) -> Result<(PathBuf, Option<File>)> {
+fn prepare_dir(root: &Path, package: &Package) -> Result<PathBuf> {
     let dir = root.join(package.folder);
     fs::create_dir_all(&dir)?;
-    #[cfg(windows)]
-    if package.is_nr() {
-        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-        use windows::Win32::Storage::FileSystem::{
-            FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-            FILE_SHARE_READ, FILE_SHARE_WRITE,
-        };
-        let guard = File::options()
-            .read(true)
-            .share_mode((FILE_SHARE_READ | FILE_SHARE_WRITE).0)
-            .custom_flags((FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT).0)
-            .open(&dir)?;
-        let meta = guard.metadata()?;
-        ensure!(
-            meta.is_dir() && meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0,
-            "Cannot install Neural Rendering into a linked directory"
-        );
-        // Also reject a link in the opposite direction, from the other
-        // package to this otherwise ordinary directory.
-        let other = root.join(if package.id == "dlss-nr" {
-            "dlss-nr-compat"
-        } else {
-            "dlss"
-        });
-        ensure!(
-            !other.try_exists()? || !same_file::is_same_file(&dir, other)?,
-            "Neural Rendering requires separate runtime directories"
-        );
-        return Ok((dir, Some(guard)));
-    }
-    Ok((dir, None))
+    Ok(dir)
 }
 
 fn install_one(
@@ -844,7 +594,7 @@ fn install_one(
     current: &Status,
     batch: &InstallBatch,
 ) -> Result<()> {
-    let (dir, _guard) = prepare_dir(root, package)?;
+    let dir = prepare_dir(root, package)?;
     let report = |message: &str, bytes, total| progress(app, package, message, bytes, total);
     let missing = batch.automatic.then_some(current.missing.as_slice());
     let staged = match package.source {
@@ -855,11 +605,7 @@ fn install_one(
                 package,
                 &dir,
                 url,
-                if package.is_nr() {
-                    "Downloading…"
-                } else {
-                    "Downloading official archive"
-                },
+                "Downloading official archive",
                 batch,
             )?;
             progress(app, package, "Verifying archive files", 0, None);
@@ -889,7 +635,7 @@ fn install_one(
 fn bulk_packages() -> impl Iterator<Item = &'static Package> {
     PACKAGES
         .iter()
-        .filter(|p| !p.is_nr() && crate::platform::runtime_allowed(p.id))
+        .filter(|p| crate::platform::runtime_allowed(p.id))
 }
 
 pub fn install(app: &AppHandle, root: &Path, id: Option<&str>, batch: &InstallBatch) -> Result<()> {
@@ -935,7 +681,7 @@ pub fn install(app: &AppHandle, root: &Path, id: Option<&str>, batch: &InstallBa
 pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Result<()> {
     let package = lookup(id)?;
     ensure!(!files.is_empty(), "Choose at least one runtime file");
-    let (dir, _guard) = prepare_dir(root, package)?;
+    let dir = prepare_dir(root, package)?;
     let mut staged = Vec::new();
     for file in files {
         let display = file
@@ -944,7 +690,7 @@ pub fn import(app: &AppHandle, root: &Path, id: &str, files: &[PathBuf]) -> Resu
             .to_string_lossy();
         progress(app, package, &format!("Verifying {display}"), 0, None);
         let mut source = File::open(file).with_context(|| format!("Opening {}", file.display()))?;
-        let actual = hash(&mut source, package.download_limit())?;
+        let actual = hash(&mut source, MAX_DOWNLOAD)?;
         source.seek(SeekFrom::Start(0))?;
         if let Some(member) = package
             .members
@@ -1188,7 +934,7 @@ mod tests {
     fn commit_creates_nested_runtime_directories() {
         let temp = tempfile::tempdir().unwrap();
         let member = Member::new(
-            "dlssg_sm86/backend/sample.dll",
+            "runtime/backend/sample.dll",
             "",
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
         );

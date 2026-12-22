@@ -48,6 +48,16 @@ impl Session {
     }
 }
 
+/// The title left cleanly: ends the run's evidence. No presenter, fence or
+/// driver waits on the exit path.
+pub fn clean_exit(code: u32) {
+    if code == 0
+        && let Some(session) = session()
+    {
+        session.end();
+    }
+}
+
 #[inline]
 pub(crate) fn session() -> Option<&'static Session> {
     SESSION.get()
@@ -315,8 +325,8 @@ mod tests {
 
     #[test]
     fn live_callbacks() {
-        use crate::{dlss::nr::clean_exit, hostmem};
-        // Isolate the process-wide session, memory accounting and NR shutdown.
+        use crate::hostmem;
+        // Isolate the process-wide session, and memory accounting.
         const CHILD: &str = "VODKA_TEST_GPU_EVIDENCE_CHILD";
         if env::var_os(CHILD).is_some() {
             assert!(session().is_none());

@@ -102,12 +102,6 @@ pub(crate) fn async_compute() -> bool {
     })
 }
 
-/// Whether a host list's type tells the host queue it runs on: not where the title's compute
-/// queues run on a graphics queue of their own.
-pub(crate) fn told_by_list() -> bool {
-    one() || async_compute()
-}
-
 /// The D3D12 command queue type for host queue [`COMPUTE`].
 pub(crate) fn compute_type() -> D3D12_COMMAND_LIST_TYPE {
     if async_compute() {
@@ -217,7 +211,7 @@ static UNTOLD_SENDS: [std::sync::atomic::AtomicU64; 7] = [const { std::sync::ato
 /// the uploads into title texture objects, the sends to copies in the
 /// card's memory with the card copies between host copies, the tile
 /// mappings of reserved buffers taken out (`crate::sparse`), and the
-/// layer's passes over the picture the title presents (`crate::dlss::nr`,
+/// layer's passes over the picture the title presents (`crate::color_filter`,
 /// `crate::host::Host::run_own_over_picture`).
 pub(crate) const SEND_READBACK: usize = 0;
 pub(crate) const SEND_EVENT_TEXTURES: usize = 1;

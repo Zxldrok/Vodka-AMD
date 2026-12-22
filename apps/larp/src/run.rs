@@ -198,7 +198,6 @@ pub fn run(
         println!("not executing (pass --execute to start the title)");
         return Ok(());
     }
-    larp_gpu::dlss::nr::begin_run(temp.with_file_name("nr-session.lock"), crate::BUILD_ID);
     // Host device creation (including upscaler setup) can map driver caches
     // before the title has a chance to reserve its 32-bit graphics heap.
     larp_hle::modules::xmem::reserve_low4g_cushion();
@@ -355,11 +354,11 @@ pub fn run(
     larp_hle::native_actions::install_for(&hash, image.base());
     crate::hooks::render_phases(&hash, image.base());
     crate::hooks::render_phases_create(&hash, image.base());
-    crate::hooks::reflex(&hash, image.base());
+    crate::hooks::frame_begin(&hash, image.base());
     crate::hooks::global_tables(&hash, image.base());
     crate::hooks::descriptor_tables(&hash, image.base());
     crate::hooks::wcheap_final(&hash, image.base());
-    let rr_at_start = dlss(&hash, &image)?;
+    dlss(&hash, &image)?;
     // The upscaler is optional. The GPU is required for CPU-addressed
     // textures, including the first water readback. Stop before spawn_main
     // with the original initialization error instead of aborting there.
@@ -368,7 +367,7 @@ pub fn run(
         launch.device_ready()?;
     }
     crate::translate::activate_startup_journal(temp.with_file_name("crashes.log"))?;
-    apply_denoiser_patches(&hash, image.base(), rr_at_start);
+    apply_denoiser_patches(&hash, image.base());
     apply_level_patches(&hash, image.base());
     crate::hooks::view_pool_free(&hash, image.base());
     crate::hooks::reflection_tiles(&hash, image.base());
@@ -413,7 +412,7 @@ pub fn run(
     // A direct entry-point return bypasses the CRT exit hook. Drain before
     // the loader's atexit handler ends the other threads.
     larp_hle::modules::lifecycle::drain_saves();
-    larp_gpu::dlss::nr::clean_exit(code);
+    larp_gpu::pipeline::clean_exit(code);
     if code == 0 {
         crate::evidence::end();
     }
@@ -462,19 +461,19 @@ fn bvh_builder(image: &larp_loader::LoadedImage, hash: &str) -> Result<()> {
 }
 
 /// Unless `LARP_UPSCALER=off`: the title's FidelityFX upscaler is answered
-/// by DLSS or FSR (`larp_gpu::dlss`, `larp_gpu::fsr`): the four
+/// by FSR or XeSS (`larp_gpu::fsr`, `larp_gpu::xess`): the four
 /// FidelityFX imports go to the layer and the title's upscaler pick is
 /// detoured to the FidelityFX path. Everything is checked first (the build's
-/// hooks, the imports, NGX and AMD's runtime on the host device); each of
+/// hooks, the imports, AMD's and Intel's runtimes on the host device); each of
 /// the two missing is said, and with neither the title is left as it is.
-fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<bool> {
+fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<()> {
     use larp_hle::dlss;
     let mode = larp_game::hooks::hooks(hash).and_then(|h| h.upscaler_mode);
     if !dlss::wanted() {
         if let Some(mode) = mode {
             crate::hooks::upscaler_fallback(image.base(), &mode);
         }
-        return Ok(false);
+        return Ok(());
     }
     let not_used = |why: &str| {
         println!("dlss           not used: {why}");
@@ -483,7 +482,7 @@ fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<bool> {
     const DLL: &str = "amd_fidelityfx_loader_xbox";
     let Some(mode) = mode else {
         not_used("no hooks for this build (the upscaler's pick)");
-        return Ok(false);
+        return Ok(());
     };
     let imports = [
         ("ffxCreateContext", dlss::create_context as *const () as usize),
@@ -493,12 +492,11 @@ fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<bool> {
     ];
     if let Some((missing, _)) = imports.iter().find(|(symbol, _)| image.bound_import(DLL, symbol).is_none()) {
         not_used(&format!("no import {missing}"));
-        return Ok(false);
+        return Ok(());
     }
     // Each upscaler readied by itself: one missing leaves the other.
     let mut ready = false;
     for (upscaler, name, prepared) in [
-        (dlss::DLSS, "DLSS", dlss::prepare()),
         (dlss::FSR, "FSR", larp_hle::fsr::prepare()),
         (dlss::XESS, "XeSS", larp_hle::xess::prepare()),
     ] {
@@ -515,8 +513,8 @@ fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<bool> {
     }
     if !ready {
         crate::hooks::upscaler_fallback(image.base(), &mode);
-        not_used("none of DLSS, FSR and XeSS is there");
-        return Ok(false);
+        not_used("neither FSR nor XeSS is there");
+        return Ok(());
     }
     // The imports first: only the FidelityFX path calls them, and it is not
     // taken until the pick is detoured. The console's FidelityFX code is
@@ -529,23 +527,22 @@ fn dlss(hash: &str, image: &larp_loader::LoadedImage) -> Result<bool> {
     if hooked {
         // Frame generation goes by the upscaler dispatch's inputs.
         crate::hooks::camera_source(hash, image.base());
-        // Each generator's answer: DLSS's where Streamline is set up,
-        // AMD's where its runtime loads (`larp_hle::ffx::prepare`).
+        // The generator's answer: AMD's where its runtime loads (`larp_hle::ffx::prepare`).
         for line in larp_hle::dlssfg::prepare() {
             println!("dlss           {line}");
         }
     }
-    Ok(hooked && dlss::rr_at_start() && larp_hle::rr::asked())
+    Ok(())
 }
 
-fn apply_denoiser_patches(hash: &str, base: usize, _rr_active: bool) {
+fn apply_denoiser_patches(hash: &str, base: usize) {
     let Some(build) = larp_game::identify(hash) else {
         return;
     };
     let setting = std::env::var("LARP_TITLE_DENOISERS").unwrap_or_default();
     let setting = setting.trim();
-    // Keep the title's reflection & shadow denoisers intact by default even
-    // when Ray Reconstruction is active: disabling the reflection spatial
+    // Keep the title's reflection & shadow denoisers intact by default:
+    // disabling the reflection spatial
     // filters causes car-window red/salmon reflection artifacts and up to
     // 16-34% reflective-scene GPU regressions (PR #930 A/B). Explicit opt-in
     // remains available via `LARP_TITLE_DENOISERS=0` or `=reflections`.

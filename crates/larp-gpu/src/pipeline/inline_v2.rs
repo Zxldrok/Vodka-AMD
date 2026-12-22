@@ -313,6 +313,7 @@ pub(super) fn legacy_pass() -> blake3::Hash {
         )
         .replace("pub(crate) mod inline_v2;\n\n", "")
         .replace("pub(crate) mod headroom;\n", "")
+        .replace("evidence::{clean_exit, evidence_device,", "evidence::{evidence_device,")
         .replace(
             "\n/// Whether startup or loading holds the title for pipeline compiles.\npub(crate) fn bulk_building() -> bool {\n    make::bulk_building()\n}\n",
             "",

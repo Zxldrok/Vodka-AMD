@@ -263,6 +263,7 @@ mod tests {
             display_width: None,
             display_height: None,
             logical_cores: 8,
+            ram_bytes: None,
             os: String::new(),
             driver: None,
             driver_version: None,
@@ -350,9 +351,6 @@ mod tests {
         config.linux.pins.clear();
         let data = tempfile::tempdir().unwrap();
         let values = Values::from([
-            ("ray_reconstruction".into(), "on".into()),
-            ("neural_rendering".into(), "on".into()),
-            ("frame_warp".into(), "on".into()),
             ("frame_generation".into(), "4x".into()),
             ("upscaler_mode".into(), "native".into()),
             ("frame_rate".into(), "60".into()),
@@ -363,10 +361,6 @@ mod tests {
         assert_eq!(
             keys,
             [
-                #[cfg(not(target_os = "linux"))]
-                "neural_rendering",
-                "ray_reconstruction",
-                "frame_warp",
                 "dlssInt8",
                 "dlssPreset",
                 "texture_detail",

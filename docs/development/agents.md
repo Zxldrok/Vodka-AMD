@@ -20,7 +20,7 @@ A workflow name never grants permission to publish, merge, overwrite or contact 
 
 ## Choose the next verification step
 
-Run `node scripts/pr-queue.mjs` with Node 24.2+ and an authenticated GitHub CLI from a trusted checkout. Use `--json` for the full inventory. The default repository is `skuza-oss/vodka`. Set `GITHUB_REPOSITORY` for a fork. The [daily digest](../../.github/workflows/pr-queue.yml) uses the underlying metadata reader on the default branch and writes only a workflow summary. Use the local command for peer coverage and omitted match counts. The scheduled reader alone cannot rule out overlaps with incomplete peers.
+Run `node scripts/pr-queue.mjs` with Node 24.2+ and an authenticated GitHub CLI from a trusted checkout. Use `--json` for the full inventory. The default repository is `skuza-oss/vodka`. Set `GITHUB_REPOSITORY` for a fork.
 
 1. Start with a reported failure or a change awaiting a workflow decision. Check shared issues for overlapping fixes before requesting more work. An issue link alone does not establish duplication. The digest shows up to 20 overlaps and 10 examples each for failures and action required, ordered by ancestry, open issue presence and number.
 2. Open the run and confirm the repository, exact head and current diff. `ACTION_REQUIRED` can indicate approval is pending. Inspect the actual banner and job history. Review workflow, dependency and build changes before a maintainer decides to run anything. Keep untrusted code off personal machines and privileged runners. Never approve from the report alone.

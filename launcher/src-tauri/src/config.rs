@@ -1015,7 +1015,7 @@ mod tests {
         assert_eq!(Config::load(dir.path()).unwrap().active_profile, "Default");
         let data = dir.path().join("data");
         let path = settings::path(&data);
-        settings::atomic_write(&path, b"[picture]\nupscaler = dlss\n").unwrap();
+        settings::atomic_write(&path, b"[picture]\nupscaler = fsr\n").unwrap();
         let legacy = serde_json::json!({ "paths": { "dataDir": data }, "launch": { "vsync": true } });
         fs::write(dir.path().join("launcher-config.json"), legacy.to_string()).unwrap();
 
@@ -1023,7 +1023,7 @@ mod tests {
         assert_eq!(loaded.active_profile, "Profile 1");
         assert!(loaded.launch.vsync);
         assert!(!loaded.profiles.contains_key("Default"));
-        assert_eq!(settings::load(&data).unwrap()["upscaler"], "dlss");
+        assert_eq!(settings::load(&data).unwrap()["upscaler"], "fsr");
         assert_eq!(Config::load(dir.path()).unwrap(), loaded);
     }
 
@@ -1036,7 +1036,7 @@ mod tests {
         for (launch, ini, expected) in [
             (serde_json::json!({"mfgUnlocker":"local.dll"}), "", "Default"),
             (serde_json::json!({"mipBias":-0.5}), "", "Profile 1"),
-            (serde_json::json!({}), "frame_warp = on\n", "Profile 1"),
+            (serde_json::json!({}), "motion_blur = off\n", "Profile 1"),
         ] {
             settings::atomic_write(&settings::path(&data), ini.as_bytes()).unwrap();
             fs::write(&file, serde_json::json!({"paths":{"dataDir":data},"launch":launch}).to_string()).unwrap();

@@ -710,7 +710,6 @@ mod tests {
         fs::write(&runner, b"fixture").unwrap();
         let exe = runner.as_path();
         assert_eq!(setup_runner(exe).unwrap(), exe);
-        assert!(matches!(setup_fix("nvprofile", exe), Ok(SetupFix::NvProfile(p)) if p == exe));
         assert!(matches!(setup_fix("gpupref", exe), Ok(SetupFix::GpuPref(p)) if p == exe));
     }
 

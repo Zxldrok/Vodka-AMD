@@ -185,6 +185,7 @@ fn empty_hardware() -> Hardware {
         display_width: None,
         display_height: None,
         logical_cores: std::thread::available_parallelism().map_or(1, usize::from),
+        ram_bytes: None,
         os: std::env::consts::OS.to_owned(),
         driver: None,
         driver_version: None,

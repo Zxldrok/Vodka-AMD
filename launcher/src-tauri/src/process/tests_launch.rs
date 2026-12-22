@@ -352,7 +352,7 @@ fn balanced_matches_play_manifest_inputs_without_play_side_effects() {
     cfg.launch.mip_bias = Some(-0.5);
     cfg.launch.ds_input = PlayStationInput::Native;
     cfg.launch.gpu_crash_diagnostics = true;
-    set_frame_generation(&cfg, "dlss", "2x");
+    set_frame_generation(&cfg, "default", "2x");
     check(
         &cfg,
         &[
@@ -547,29 +547,6 @@ fn play_sets_dlss_int8_environment_only_when_enabled() {
 }
 
 #[test]
-fn ada_uses_only_one_ngx_hook_when_int8_upscaling_is_selected() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path();
-    let mut cfg = shader_config(root);
-    cfg.launch.dlss_int8 = "m-int8".into();
-    cfg.launch.mfg_unlocker = root.join("custom.dll");
-    fs::write(&cfg.launch.mfg_unlocker, b"marker").unwrap();
-    fs::create_dir(root.join("streamline")).unwrap();
-    fs::write(root.join("streamline/sl.interposer.dll"), b"marker").unwrap();
-    for mult in ["2x", "3x", "4x"] {
-        set_frame_generation(&cfg, "dlss", mult);
-        let child =
-            prepare_command_for_gpu(&cfg, root, Kind::Play, None, || Some("ada".into())).unwrap();
-        assert_eq!(
-            child_env(&child, "LARP_MFG_UNLOCKER"),
-            (mult != "2x").then_some(cfg.launch.mfg_unlocker.as_os_str())
-        );
-        assert_eq!(child_env(&child, "LARP_DLSS_INT8").is_some(), mult == "2x");
-        assert!(child_env(&child, "LARP_DLSS_INT8_FG").is_none());
-    }
-}
-
-#[test]
 fn int8_frame_generation_is_independent_of_the_unlocker_toggle() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
@@ -577,16 +554,15 @@ fn int8_frame_generation_is_independent_of_the_unlocker_toggle() {
     cfg.launch.prepare_mode = "balanced".into();
     cfg.launch.dlss_int8 = "auto-precision".into();
     cfg.launch.mfg_unlocker = root.join("missing.dll");
-    set_frame_generation(&cfg, "dlss", "2x");
+    set_frame_generation(&cfg, "fsr", "2x");
     let no_fg = prepare_command(&cfg, root, Kind::Play).unwrap();
     assert!(child_env(&no_fg, "LARP_DLSS_INT8_FG").is_none());
     fs::create_dir(root.join("streamline")).unwrap();
     fs::write(root.join("streamline/sl.interposer.dll"), b"marker").unwrap();
     for (generator, mult, active) in [
-        ("dlss", "2x", true),
         ("default", "3x", true),
         // Ready for a live switch in F10. Only XeSS rules Streamline out.
-        ("dlss", "off", true),
+        ("fsr", "off", true),
         ("fsr", "2x", true),
         ("xess", "off", true),
         ("xess", "2x", false),
@@ -611,69 +587,6 @@ fn int8_frame_generation_is_independent_of_the_unlocker_toggle() {
         }
     }
     assert!(!root.join(MFG_UI_INI).exists());
-}
-
-/// F10 can turn frame generation on, and pick DLSS, while the game runs. Both
-/// launch kinds must agree, since the plugins are part of the cache identity.
-#[test]
-fn play_and_preparation_keep_dlss_frame_generation_ready_while_it_is_off() {
-    let temp = tempfile::tempdir().unwrap();
-    let root = temp.path();
-    let mut cfg = shader_config(root);
-    cfg.launch.prepare_mode = "balanced".into();
-    for (dir, file) in [
-        ("mfg", "MFGUnlocker.dll"),
-        ("streamline", "sl.interposer.dll"),
-    ] {
-        fs::create_dir(root.join(dir)).unwrap();
-        fs::write(root.join(dir).join(file), b"marker").unwrap();
-    }
-    type Arch = fn() -> Option<String>;
-    let older: [Arch; 2] = [|| Some("turing".into()), || Some("ampere".into())];
-    let others: [Arch; 4] = [
-        || Some("ada".into()),
-        || Some("blackwell".into()),
-        || Some("unknown".into()),
-        || None,
-    ];
-    let unlocker = root.join("mfg").join("MFGUnlocker.dll");
-    for (neural, generator, mult, ready) in [
-        ("off", "default", "off", true),
-        ("off", "dlss", "off", true),
-        ("off", "fsr", "2x", true),
-        // Auto would pick DLSS and pause openNR, so nothing is loaded ahead.
-        ("on", "default", "off", false),
-        ("on", "fsr", "2x", false),
-        // The player saved DLSS frame generation and was warned about openNR.
-        ("on", "dlss", "2x", true),
-    ] {
-        settings::save(
-            &cfg.paths.data_dir,
-            &Values::from([
-                ("neural_rendering".into(), neural.into()),
-                ("frame_generator".into(), generator.into()),
-                ("frame_generation".into(), mult.into()),
-            ]),
-        )
-        .unwrap();
-        for kind in [Kind::Play, Kind::Shaders] {
-            let label = format!("{neural} {generator} {mult} {kind:?}");
-            for arch in older {
-                let child = prepare_command_for_gpu(&cfg, root, kind, None, arch).unwrap();
-                assert_eq!(
-                    child_env(&child, "LARP_MFG_UNLOCKER"),
-                    ready.then_some(unlocker.as_os_str()),
-                    "{label}"
-                );
-                assert!(child_env(&child, "LARP_DLSS_INT8_FG").is_none());
-            }
-            for arch in others {
-                let child = prepare_command_for_gpu(&cfg, root, kind, None, arch).unwrap();
-                assert!(child_env(&child, "LARP_MFG_UNLOCKER").is_none(), "{label}");
-                assert!(child_env(&child, "LARP_STREAMLINE_DIR").is_some());
-            }
-        }
-    }
 }
 
 /// Linux passes the launcher's own environment on, so a variable can start
@@ -1079,7 +992,7 @@ fn unreadable_mfg_settings_are_left_alone() {
     let ini = root.join(MFG_UI_INI);
     let ansi = b"[Overlay]\r\nLayoutScale=1.5\r\nFont=Caf\xe9\r\n[Hotkeys]\r\nMenu=45\r\n";
     fs::write(&ini, ansi).unwrap();
-    set_frame_generation(&config, "dlss", "2x");
+    set_frame_generation(&config, "default", "2x");
     let child = prepare_command(&config, &root, Kind::Play).unwrap();
     assert!(
         child

@@ -51,20 +51,16 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::{Acquire, Relaxed, Release}};
 
 // Two-phase retirement adapted from recompdev/tequila 49973e7 (W5A, GPL-3.0).
-/// Follow the active swap chain's buffer depth (Streamline or native
-/// `LARP_SWAPCHAIN_BUFFERS`), treating `LARP_SWAP_BUFFERS` as an additional
-/// minimum retirement depth on the plain path.
+/// Follow the active swap chain's buffer depth
+/// (`LARP_SWAPCHAIN_BUFFERS`), treating `LARP_SWAP_BUFFERS` as an additional
+/// minimum retirement depth.
 pub(crate) fn swap_buffers() -> u64 {
     let chain = u64::from(crate::host::swap_chain_buffers());
-    if !crate::xefg::presents() && crate::streamline::active() {
-        chain
-    } else {
-        static OVERRIDE: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
-        let explicit = *OVERRIDE.get_or_init(|| {
-            parse_swap_buffers_override(std::env::var("LARP_SWAP_BUFFERS").ok().as_deref())
-        });
-        plain_swap_buffers(chain, explicit)
-    }
+    static OVERRIDE: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let explicit = *OVERRIDE.get_or_init(|| {
+        parse_swap_buffers_override(std::env::var("LARP_SWAP_BUFFERS").ok().as_deref())
+    });
+    plain_swap_buffers(chain, explicit)
 }
 
 fn parse_swap_buffers_override(raw: Option<&str>) -> Option<u64> {

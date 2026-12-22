@@ -103,7 +103,16 @@ pub fn detect() -> Hardware {
     };
     let mut hw = describe(adapters(), os);
     (hw.display_width, hw.display_height) = primary_display().unzip();
+    hw.ram_bytes = installed_memory();
     hw
+}
+
+fn installed_memory() -> Option<u64> {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+    // SAFETY: the sized structure lives across the call.
+    unsafe { GlobalMemoryStatusEx(&mut status) }.ok()?;
+    Some(status.ullTotalPhys)
 }
 
 fn describe(adapters: Vec<Adapter>, os: String) -> Hardware {
@@ -128,6 +137,7 @@ fn describe(adapters: Vec<Adapter>, os: String) -> Hardware {
         display_width: None,
         display_height: None,
         logical_cores: std::thread::available_parallelism().map_or(1, usize::from),
+        ram_bytes: None,
         os,
     }
 }

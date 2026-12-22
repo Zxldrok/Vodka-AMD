@@ -221,8 +221,6 @@ pub struct AdvisorSample {
     pub startup: bool,
     /// The frame cap, frames a second.
     pub cap: Option<u32>,
-    pub neural_rendering: bool,
-    pub ray_reconstruction: bool,
     pub frame_generation: bool,
     pub upscaling: bool,
 }
@@ -271,8 +269,6 @@ fn compiling(s: &AdvisorSample) -> bool {
 /// What the GPU-bound fix names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GpuFix {
-    /// Neural Rendering is on: it costs most.
-    NeuralRendering,
     /// Frame generation is off: it multiplies what is shown.
     FrameGeneration,
     EnableUpscaling,
@@ -282,8 +278,6 @@ pub enum GpuFix {
 /// Which settings can free VRAM in the current configuration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VramFix {
-    NeuralRendering,
-    RayReconstruction,
     EnableUpscaling,
     TextureDetail,
 }
@@ -291,8 +285,6 @@ pub enum VramFix {
 impl VramFix {
     fn advice(self) -> &'static str {
         match self {
-            Self::NeuralRendering => "Turn off Neural Rendering or lower the texture quality",
-            Self::RayReconstruction => "Turn off Ray Reconstruction or lower the texture quality",
             Self::EnableUpscaling => "Turn on upscaling or lower the texture quality",
             Self::TextureDetail => "Lower the texture quality or upscaling mode",
         }
@@ -302,10 +294,6 @@ impl VramFix {
 fn vram_fix(s: &AdvisorSample) -> VramFix {
     if !s.upscaling {
         VramFix::EnableUpscaling
-    } else if s.neural_rendering {
-        VramFix::NeuralRendering
-    } else if s.ray_reconstruction {
-        VramFix::RayReconstruction
     } else {
         VramFix::TextureDetail
     }
@@ -352,8 +340,6 @@ pub fn diagnose(s: &AdvisorSample) -> Diagnosis {
     if busy >= GPU_BOUND_BUSY {
         let fix = if !s.upscaling {
             GpuFix::EnableUpscaling
-        } else if s.neural_rendering {
-            GpuFix::NeuralRendering
         } else if !s.frame_generation {
             GpuFix::FrameGeneration
         } else {
@@ -458,18 +444,13 @@ fn fit_fields(config: Option<&Config>, usage: Usage, arch: &str) -> FitFields {
 struct Config {
     console: Console,
     output: (u32, u32),
-    rr: bool,
-    neural: bool,
     fg: u32,
-    warp: bool,
-    preset: Option<String>,
     settings: vram::Settings,
 }
 
 impl Config {
     fn current() -> Option<Self> {
         let output = crate::dlss::output_size()?;
-        let preset = crate::dlss::active_preset();
         let mut settings = crate::cardmem::vram_settings(output).unwrap_or_default();
         let fg = if let Some((_, each)) = crate::xefg::status() {
             settings.frame_generator = "xess".into();
@@ -483,13 +464,8 @@ impl Config {
         Some(Self {
             console: crate::console::current(),
             output,
-            // Switching to SR would be a change only if RR last succeeded.
-            rr: preset.is_some() && crate::rr::ready() && crate::rr::switching(false),
-            neural: crate::dlss::nr::epoch() != 0,
             fg,
-            warp: crate::framewarp::active(),
             settings,
-            preset,
         })
     }
 
@@ -501,10 +477,10 @@ impl Config {
         if s.dlss_int8.is_empty() { s.dlss_int8 = "off".into(); }
         // Use live feature state for log triage. The last-run record keeps
         // the running settings so the launcher can compare like with like.
-        s.ray_reconstruction = if self.rr { "on" } else { "off" }.into();
-        s.neural_rendering = if self.neural { "on" } else { "off" }.into();
+        s.ray_reconstruction = "off".into();
+        s.neural_rendering = "off".into();
         s.frame_generation = format!("{}x", self.fg);
-        s.frame_warp = if self.warp { "on" } else { "off" }.into();
+        s.frame_warp = "off".into();
         let uncompacted = crate::vendor::vram_model_uncompacted_pool(arch, crate::cardmem::observed_vendor());
         let model = vram::model();
         let budget = model.budget(0, (budget >> 20) as i64, s.card_budget);
@@ -522,34 +498,15 @@ impl Config {
     }
 
     fn fit(&self, budget: u64, arch: &str) -> &'static str {
-        vram::model().verdict(self.estimate_mib(budget, arch), (budget >> 20) as i64, self.heavy_preset(arch))
-    }
-
-    fn heavy_preset(&self, arch: &str) -> bool {
-        !self.rr && matches!(arch, "turing" | "ampere") && matches!(self.preset.as_deref(), Some("M" | "L"))
+        vram::model().verdict(self.estimate_mib(budget, arch), (budget >> 20) as i64, false)
     }
 
     fn log(&self, usage: Usage, arch: &str) {
         let console = if self.console == Console::SeriesX { "series_x" } else { "series_s" };
         let (w, h) = self.output;
         let mut features = vec![console.to_owned(), format!("{w}x{h}")];
-        if self.rr {
-            features.push("ray_reconstruction".into());
-        }
-        if self.neural {
-            features.push("neural_rendering".into());
-        }
         if self.fg > 1 {
             features.push(format!("frame_generation={}x", self.fg));
-        }
-        if self.warp {
-            features.push("frame_warp".into());
-        }
-        if let Some(preset) = &self.preset {
-            features.push(format!("dlss_preset={preset}"));
-        }
-        if self.heavy_preset(arch) {
-            features.push("heavy_compute".into());
         }
         let FitFields { config_fit, observed_fit, budget_gb, used_gb } = fit_fields(Some(self), usage, arch);
         tracing::info!(
@@ -576,13 +533,7 @@ fn current_arch() -> &'static str {
         .map_or("unknown", |desc| architecture(&String::from_utf16_lossy(&desc.Description)))
 }
 
-/// Whether the card is not one known to have FP8, which DLSS presets L and M are made for: an RTX
-/// 20 or 30 has none.
-pub(crate) fn without_fp8() -> bool {
-    !matches!(current_arch(), "ada" | "blackwell")
-}
-
-// Let frame generation, neural rendering and the in-world budget settle.
+// Let frame generation and the in-world budget settle.
 fn ready_to_stamp(world: Option<Duration>) -> bool {
     world.is_some_and(|elapsed| elapsed >= Duration::from_secs(5))
 }
@@ -612,7 +563,6 @@ impl Diagnosis {
             }
             Self::GpuBound { busy, fix } => {
                 let tip = match fix {
-                    GpuFix::NeuralRendering => "Turn off Neural Rendering or lower the upscaling mode",
                     GpuFix::FrameGeneration => "Turn on frame generation or lower the upscaling mode",
                     GpuFix::EnableUpscaling => "Turn on upscaling",
                     GpuFix::UpscalingMode => "Lower the upscaling mode",
@@ -1092,8 +1042,6 @@ fn gather(fps: Option<f32>) -> AdvisorSample {
         compiling: waiting,
         startup: crate::pipeline::startup_active(),
         cap: Some(FRAME_CAP.load(Ordering::Relaxed)).filter(|&c| c > 0),
-        neural_rendering: crate::dlss::nr::asked(),
-        ray_reconstruction: crate::rr::ready() && crate::rr::switching(false),
         frame_generation: crate::dlssfg::generated_each() > 0 || crate::xefg::status().is_some(),
         upscaling: crate::dlss::on(),
     }
@@ -1154,28 +1102,25 @@ mod tests {
         let mut cfg = Config {
             console: Console::SeriesS,
             output: (1920, 1080),
-            preset: Some("K".into()),
             ..Default::default()
         };
         let budget = 6900 << 20;
-        assert_eq!(cfg.estimate_mib(budget, "ampere"), 5650);
-        cfg.rr = true;
+        assert_eq!(cfg.estimate_mib(budget, "rdna2"), 5910);
         cfg.fg = 2;
-        cfg.settings.dlss_int8 = "m-perf".into();
-        assert_eq!(cfg.estimate_mib(budget, "ampere"), 6220);
-        assert_eq!(cfg.fit(budget, "ampere"), "fits");
+        assert_eq!(cfg.estimate_mib(budget, "rdna2"), 6200);
+        assert_eq!(cfg.fit(budget, "rdna2"), "fits");
         cfg.output = (2560, 1440);
         cfg.settings.upscaler_mode = "performance".into();
-        assert_eq!(cfg.fit(budget, "ampere"), "tight");
+        assert_eq!(cfg.fit(6600 << 20, "rdna2"), "tight");
         cfg.console = Console::SeriesX;
         cfg.settings.upscaler_mode = "quality".into();
-        assert_eq!(cfg.fit(budget, "ampere"), "over");
+        assert_eq!(cfg.fit(budget, "rdna2"), "over");
         cfg.settings.pro_detail = true;
-        assert_eq!(cfg.fit(10814 << 20, "ada"), "fits");
+        assert_eq!(cfg.fit(10814 << 20, "rdna3"), "fits");
     }
 
     #[test]
-    fn adapter_families_and_heavy_presets_are_separate_from_memory_cost() {
+    fn adapter_families_are_told_apart() {
         for (name, arch) in [
             ("NVIDIA GeForce RTX 2080 Ti", "turing"),
             ("NVIDIA TITAN RTX", "turing"),
@@ -1199,20 +1144,9 @@ mod tests {
             ("Microsoft Basic Display Adapter", "unknown"),
         ] {
             assert_eq!(architecture(name), arch, "{name}");
-            let mut cfg = Config::default();
-            let base = cfg.estimate_mib(101 * GB / 10, arch);
-            for preset in ["K", "L", "M"] {
-                cfg.preset = Some(preset.into());
-                let heavy = preset != "K" && matches!(arch, "turing" | "ampere");
-                assert_eq!(cfg.heavy_preset(arch), heavy);
-                assert_eq!(cfg.fit(101 * GB / 10, arch), if heavy { "tight" } else { "fits" });
-                assert_eq!(cfg.fit(5 * GB, arch), "over");
-                assert_eq!(cfg.estimate_mib(101 * GB / 10, arch), base);
-                cfg.rr = true;
-                assert!(!cfg.heavy_preset(arch));
-                assert_eq!(cfg.fit(101 * GB / 10, arch), "fits");
-                cfg.rr = false;
-            }
+            let cfg = Config::default();
+            assert_eq!(cfg.fit(101 * GB / 10, arch), "fits");
+            assert_eq!(cfg.fit(5 * GB, arch), "over");
         }
     }
 
@@ -1232,8 +1166,6 @@ mod tests {
             compiling: 0,
             startup: false,
             cap: None,
-            neural_rendering: false,
-            ray_reconstruction: false,
             frame_generation: true,
             upscaling: true,
         }
@@ -1302,8 +1234,6 @@ mod tests {
     fn diagnose_names_every_limiter_in_priority_order() {
         let s = healthy();
         assert_eq!(diagnose(&s), Diagnosis::GpuBound { busy: 97.0, fix: GpuFix::UpscalingMode });
-        let nr = AdvisorSample { neural_rendering: true, ..s };
-        assert_eq!(diagnose(&nr), Diagnosis::GpuBound { busy: 97.0, fix: GpuFix::NeuralRendering });
         let no_fg = AdvisorSample { frame_generation: false, ..s };
         assert_eq!(diagnose(&no_fg), Diagnosis::GpuBound { busy: 97.0, fix: GpuFix::FrameGeneration });
         let cpu = AdvisorSample { gpu_busy: Some(54.0), frame_generation: false, ..s };
@@ -1578,11 +1508,11 @@ mod tests {
             alerts.step(t0 + TICK * n, conditions(&full), Mode::Auto);
         }
         let banner = alerts.banner(Mode::Auto, &diagnose(&full)).unwrap();
-        let nr = AdvisorSample { vram: None, pressure_level: 2, neural_rendering: true, ..full };
+        let nr = AdvisorSample { vram: None, pressure_level: 2, ..full };
         alerts.step(t0 + TICK * 11, conditions(&nr), Mode::Auto);
         assert_eq!(
             alerts.tracks[AlertKind::Vram as usize].cause,
-            Some(Cause::Vram { usage: full.vram, fix: VramFix::NeuralRendering })
+            Some(Cause::Vram { usage: full.vram, fix: VramFix::TextureDetail })
         );
         for (n, pressure_level) in [(12, 0), (13, 2), (14, 0), (19, 0)] {
             let sample = AdvisorSample { vram: None, pressure_level, ..healthy() };
@@ -1751,19 +1681,12 @@ mod tests {
 
     #[test]
     fn vram_advice_names_only_enabled_features_and_always_offers_texture_quality() {
-        for (neural_rendering, ray_reconstruction, feature) in [
-            (false, false, "upscaling mode"),
-            (false, true, "Ray Reconstruction"),
-            (true, false, "Neural Rendering"),
-            (true, true, "Neural Rendering"),
-        ] {
-            let s = AdvisorSample { pressure_level: 2, neural_rendering, ray_reconstruction, ..healthy() };
-            let tip = diagnose(&s).limiter().unwrap().tip.unwrap();
-            assert!(tip.contains("texture quality") && tip.contains(feature), "{tip}");
-            let cause = conditions(&s)[AlertKind::Vram as usize].unwrap();
-            let Notice::Warning { detail, .. } = cause.warning() else { panic!("missing warning") };
-            assert!(detail.contains(&tip), "{detail}");
-        }
+        let s = AdvisorSample { pressure_level: 2, ..healthy() };
+        let tip = diagnose(&s).limiter().unwrap().tip.unwrap();
+        assert!(tip.contains("texture quality") && tip.contains("upscaling mode"), "{tip}");
+        let cause = conditions(&s)[AlertKind::Vram as usize].unwrap();
+        let Notice::Warning { detail, .. } = cause.warning() else { panic!("missing warning") };
+        assert!(detail.contains(&tip), "{detail}");
     }
 
     #[test]
@@ -1772,7 +1695,6 @@ mod tests {
         for s in [
             off,
             AdvisorSample { frame_generation: false, ..off },
-            AdvisorSample { neural_rendering: true, ..off },
             AdvisorSample { gpu_busy: Some(54.0), frame_generation: false, ..off },
             AdvisorSample { pressure_level: 2, ..off },
         ] {
@@ -1806,7 +1728,6 @@ mod tests {
         let s = healthy();
         for sample in [
             s,
-            AdvisorSample { neural_rendering: true, ..s },
             AdvisorSample { frame_generation: false, ..s },
             AdvisorSample { upscaling: false, ..s },
             AdvisorSample { gpu_busy: Some(54.0), ..s },

@@ -120,7 +120,7 @@ function compactGpuName(gpu: string | null | undefined): string {
 }
 
 function isNvidiaGpu(): boolean {
-  return vendor(state.hardware) === 'nvidia'
+  return false
 }
 
 // Keep workstation models and suffixes in sync with dlss/nr/runtime.rs.

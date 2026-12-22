@@ -1508,9 +1508,7 @@ extern "system" fn present(
                         .flatten()
                 })
                 .collect();
-            let reflex = crate::reflex::present_prepare();
             let shown = host.present(&texture, &over, frame);
-            crate::reflex::present_finish(reflex);
             #[cfg(feature = "diagnostics")]
             blinks(frame, resource, shown, total_draws);
             #[cfg(not(feature = "diagnostics"))]

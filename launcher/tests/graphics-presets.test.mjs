@@ -42,12 +42,10 @@ function fixture(arch = 'ampere') {
   return app
 }
 
-test('all four graphics tiers preserve the console profile and personal choices on both vendors', () => {
-  for (const arch of ['blackwell', 'rdna3']) {
+test('all four graphics tiers preserve the console profile and personal choices', () => {
+  for (const arch of ['rdna2', 'rdna3']) {
     const app = fixture(arch)
-    app.packages = [{ id: 'streamline', status: 'Verified' }]
     const personal = { ...app.values }
-    const nvidia = arch === 'blackwell'
     app.applyConsoleProfile('ps5-pro')
     assert.equal(app.activeConsoleProfile(), 'ps5-pro')
     assert.equal(app.config.launch.console, 'series-x')
@@ -55,8 +53,7 @@ test('all four graphics tiers preserve the console profile and personal choices 
     const pro = app.writes[0]
     assert.equal(pro.tree_tessellation_enabled, 'off')
     assert.equal(pro.bvh_quality, 'ultra')
-    assert.equal(pro.ray_reconstruction, nvidia ? 'on' : 'default')
-    assert.equal(pro.reflex, nvidia ? 'boost' : 'default')
+    for (const gone of ['ray_reconstruction', 'reflex']) assert.ok(!(gone in pro), gone)
     assert.equal(app.experimentalOverrides().length, 0)
     for (const [key, value] of Object.entries(pro)) {
       const line = advanced.find(([, name]) => key === name)?.[0]
@@ -91,7 +88,7 @@ test('all four graphics tiers preserve the console profile and personal choices 
       assert.equal(batch.traffic_density, density)
       assert.equal(batch.texture_detail, id === 'max-fps' ? '1 level down' : 'full')
       assert.equal(batch.upscaler_mode, mode)
-      assert.equal(batch.upscaler, nvidia ? 'dlss' : 'fsr')
+      assert.equal(batch.upscaler, 'fsr')
       assert.equal(batch.frame_generator, batch.upscaler)
       assert.equal(batch.frame_generation, '2x')
       assert.equal(app.activeConsoleProfile(), 'ps5-pro')
@@ -106,7 +103,7 @@ test('all four graphics tiers preserve the console profile and personal choices 
       const reset = app.writes.at(-1)
       assert.deepEqual(Object.keys(reset).sort(), Object.keys(pro).sort())
       for (const [key, value] of Object.entries(reset)) {
-        assert.equal(value, key === 'reflex' && nvidia ? 'on' : 'default', key)
+        assert.equal(value, 'default', key)
       }
       assert.equal(app.activeConsoleProfile(), id)
       assert.equal(app.graphicsPresets().find(app.matchesPreset).id, 'quality')
@@ -184,12 +181,12 @@ test('leaving Pro ignores the values saved before Pro in another profile or data
     const app = fixture('blackwell')
     app.tab = 'Settings'
     app.config.launch.console = 'series-x'
-    Object.assign(app.values, { ray_reconstruction: 'on', texture_streaming_quality: 'high' })
+    Object.assign(app.values, { bvh_quality: 'high', texture_streaming_quality: 'high' })
     app.applyConsoleProfile('ps5-pro')
     change(app)
     app.applyConsoleProfile('series-x')
     assert.equal(app.activeConsoleProfile(), 'series-x')
-    assert.equal(app.settingValue('ray_reconstruction'), 'default')
+    assert.equal(app.settingValue('bvh_quality'), 'default')
     assert.equal(app.settingValue('texture_streaming_quality'), 'default')
   }
 })
@@ -224,63 +221,28 @@ test('Recommended settings clear Pro when switching to Series S and preserve ord
     let cleared = false
     app.clearTrimUndo = () => { cleared = true }
     app.applyConsoleProfile(pro ? 'ps5-pro' : 'series-x')
-    if (!pro) Object.assign(app.values, { bvh_quality: 'high', ray_reconstruction: 'on', reflex: 'boost' })
+    if (!pro) Object.assign(app.values, { bvh_quality: 'high' })
     app.hardware.vramBytes = 8 * 2 ** 30
     assert.equal(await app.applySetupFix('preset'), true)
     assert.equal(cleared, true)
     assert.equal(app.activeConsoleProfile(), 'series-s')
     assert.equal(app.settingValue('bvh_quality'), pro ? 'default' : 'high')
-    assert.equal(app.settingValue('ray_reconstruction'), pro ? 'default' : 'on')
-    assert.equal(app.settingValue('reflex'), pro ? 'on' : 'boost')
     assert.equal(app.writes.length, pro ? 2 : 0)
     if (pro) assert.deepEqual(Object.keys(app.writes[1]).sort(), Object.keys(app.writes[0]).sort())
   }
 })
 
-test('smart 2x requires verified runtimes for older RTX, respects Linux pins and never unlocks Blackwell or AMD', () => {
-  for (const arch of ['turing', 'ampere', 'ada', 'blackwell', 'rdna3']) {
+test('smart 2x always uses FSR and respects Linux pins', () => {
+  for (const arch of ['rdna2', 'rdna3', 'unknown']) {
     const app = fixture(arch)
-    for (const status of ['Missing', 'Verified']) {
-      app.packages = [{ id: 'streamline', status: 'Verified' }, { id: 'mfg', status }]
-      const fg = app.smartFrameGeneration()
-      const unlock = status === 'Verified' && ['turing', 'ampere'].includes(arch)
-      assert.equal(fg.launch.useMfgUnlocker, unlock)
-      assert.equal(fg.settings.frame_generator, unlock || ['ada', 'blackwell'].includes(arch) ? 'dlss' : 'fsr')
-    }
-    const off = app.smartFrameGeneration(false)
-    assert.ok(!('useMfgUnlocker' in off.launch), 'turning frame generation off keeps the unlocker ready for F10')
-    assert.equal(off.settings.frame_generation, 'default')
+    assert.deepEqual({ ...app.smartFrameGeneration().settings }, { frame_generator: 'fsr', frame_generation: '2x' })
+    assert.equal(app.smartFrameGeneration(false).settings.frame_generation, 'default')
     app.config.linux = { pins: { upscaler: 'fsr', upscaler_mode: 'balanced', frame_generation: 'off' } }
     app.applyGraphicsPreset('quality')
     for (const key of Object.keys(app.config.linux.pins)) assert.ok(!(key in app.writes[0]))
     assert.equal(app.config.launch.useMfgUnlocker, false)
     assert.equal(app.graphicsPresets().find(app.matchesPreset).id, 'quality')
     assert.match(app.graphicsSummary(), /FSR Balanced.*1920×1080/)
-  }
-})
-
-test('smart presets use Streamline and preserve neural rendering when choosing 2x', () => {
-  for (const arch of ['turing', 'ampere', 'ada', 'blackwell', 'rdna3', 'unknown']) {
-    const app = fixture(arch)
-    app.values.neural_rendering = 'on'
-    app.config.launch.useMfgUnlocker = true
-    app.packages = [{ id: 'mfg', status: 'Verified' }]
-    for (const mode of ['off', 'm-int8', 'auto-performance']) {
-      app.config.launch.dlssInt8 = mode
-      app.packages = app.packages.filter(pkg => pkg.id !== 'streamline')
-      assert.equal(app.smartFrameGeneration().settings.frame_generator, 'fsr')
-      app.packages.push({ id: 'streamline', status: 'Verified' })
-      const native = ['ada', 'blackwell'].includes(arch)
-      const int8 = ['turing', 'ampere'].includes(arch) && mode !== 'off'
-      const fg = app.smartFrameGeneration()
-      assert.equal(fg.settings.frame_generator, native || int8 ? 'dlss' : 'fsr', arch + mode)
-      assert.equal(fg.settings.frame_generation, '2x')
-      assert.equal(fg.launch.useMfgUnlocker, false)
-      app.applyGraphicsPreset('balanced')
-      assert.equal(app.config.launch.useMfgUnlocker, false)
-      assert.equal(app.values.neural_rendering, 'on')
-      assert.doesNotMatch(app.neuralRenderingWarning(), /openNR/)
-    }
   }
 })
 

@@ -88,6 +88,15 @@
   letter-spacing: -0.01em;
   color: var(--fg);
 }
+/* The mark's V in the title: its left arm stands at Archivo's cap height. */
+.brand-v {
+  display: inline-block;
+  width: 0.883em;
+  height: 0.746em;
+  margin-inline-end: -0.03em;
+  vertical-align: baseline;
+  overflow: visible;
+}
 .nav {
   position: relative;
   display: flex;

@@ -190,7 +190,7 @@ fn configured_play_and_balanced_have_distinct_environment_contracts() {
     settings::save(
         &config.paths.data_dir,
         &Values::from([
-            ("frame_generator".into(), "dlss".into()),
+            ("frame_generator".into(), "fsr".into()),
             ("frame_generation".into(), "2x".into()),
         ]),
     )
@@ -482,14 +482,6 @@ fn explicit_profile_and_play_probe_have_different_guards_and_environments() {
         Env::from([("LARP_LOG", "info"), ("NO_COLOR", "1")]),
     );
     assert!(!config.paths.cache_dir.exists());
-    let exe = &config.paths.larp_exe;
-    for name in [None, Some("GeForce RTX"), Some("AMD Radeon")] {
-        assert!(nvprofile_probe(name, exe, root).is_none());
-    }
-    let probe = nvprofile_probe(Some("nViDiA GeForce"), exe, root).unwrap();
-    assert_command(&probe, root, &["nvprofile"], Env::new());
-    assert_eq!(probe.get_envs().count(), 0);
-    assert!(nvprofile_probe(Some("NVIDIA"), &root.join("missing.exe"), root).is_none());
 }
 
 // Independent snapshot, including launch settings supplied by the shared title schema.
@@ -501,8 +493,8 @@ const MANAGED: &str = "
     WEATHER_FIX RAIN_FIX DS_TRIGGERS DS_HAPTICS DS_TRIGGER_STRENGTH DS_LIGHTBAR MIP_BIAS
     SECONDARY_MIP_BIAS ANISO_16 FULL_REFLECTIONS
     KEPT_MIPS_MB DSTORAGE_CACHE_GB RESOLUTION DISPLAY_MODE HDR HDR_PAPER_WHITE FRAME_RATE FRAME_PACING UPSCALER
-    UPSCALER_SCALE SHARPENING SHARPENER RR FRAME_GENERATION FRAME_GENERATOR REFLEX
-    FRAME_WARP_MAX_DEG TEXTURE_DETAIL DEPTH_OF_FIELD FIRST_PERSON VIGNETTE AIM_VIGNETTE DARK_EDGES
+    UPSCALER_SCALE SHARPENING SHARPENER FRAME_GENERATION FRAME_GENERATOR
+    TEXTURE_DETAIL DEPTH_OF_FIELD FIRST_PERSON VIGNETTE AIM_VIGNETTE DARK_EDGES
     HEAT_HAZE DRAW_SCALE CROWD_DENSITY TRAFFIC_DENSITY PANEL_SCALE PANEL_KEY COLOR_FILTER";
 
 #[test]

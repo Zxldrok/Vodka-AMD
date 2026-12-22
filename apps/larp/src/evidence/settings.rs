@@ -12,6 +12,16 @@ fn choice(s: &Setting, t: &str) -> Option<f64> {
         .map(|c| c.value)
 }
 
+/// A choice this AMD build left out, in a settings file of an older version:
+/// the run takes the default in its place (`larp_hle::settings`).
+fn dropped_value(s: &Setting, t: &str) -> bool {
+    match s.target {
+        Target::Upscaler | Target::FrameGenerator => t.eq_ignore_ascii_case("dlss") || t == "1",
+        Target::Sharpener => t.eq_ignore_ascii_case("cas") || t == "1",
+        _ => false,
+    }
+}
+
 fn ini_value(s: &Setting, t: &str) -> Option<f64> {
     choice(s, t).or_else(|| {
         let n = t.parse::<f64>().ok()?;
@@ -37,13 +47,12 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
         Target::OutputSize { .. } => settings::output_choice(t).map(|(w, h)| settings::size(w, h)),
         Target::Upscaler | Target::FrameGenerator => match t {
             "0" | "3" if s.target == Target::Upscaler => num(),
-            "1" | "2" => num(),
+            "2" => num(),
             _ => choice(s, t),
         },
         Target::Sharpening if t.eq_ignore_ascii_case("off") => Some(0.0),
         Target::Sharpening => num().filter(|v| (0.0..=1.0).contains(v)),
-        Target::Sharpener if matches!(t, "0" | "1" | "2") => num(),
-        Target::FrameWarpReach => larp_gpu::framewarp::parse_reach_env(t).map(f64::from),
+        Target::Sharpener if matches!(t, "0" | "2") => num(),
         Target::FrameGeneration => match t {
             "0" => Some(0.0),
             "1" | "2" => Some(1.0),
@@ -57,8 +66,7 @@ fn override_value(s: &Setting, text: &str) -> Option<f64> {
             num()
         }
         Target::TextureSharpness => larp_gpu::parse_texture_sharpness(t).map(f64::from),
-        Target::RayReconstruction
-        | Target::ScreenEffect(_)
+        Target::ScreenEffect(_)
         | Target::Hdr
         | Target::FramePacing
         | Target::AnisotropicFiltering
@@ -182,7 +190,7 @@ impl Settings {
             let from_env = s.env.and_then(&env).and_then(|v| override_value(s, &v));
             let value = if let Some(v) = from_env {
                 v
-            } else if let Some(&t) = file.get(s.key).filter(|t| !s.is_default_value(t)) {
+            } else if let Some(&t) = file.get(s.key).filter(|t| !s.is_default_value(t) && !dropped_value(s, t)) {
                 ini_value(s, t).with_context(|| format!("invalid setting {}", s.key))?
             } else {
                 continue;
@@ -192,7 +200,6 @@ impl Settings {
                 | "upscaler_mode"
                 | "graphics_quality_preset"
                 | "upscaler"
-                | "ray_reconstruction"
                 | "frame_generation"
                 | "frame_rate"
                 | "hdr" => {
@@ -251,7 +258,7 @@ impl Settings {
             ("quality", quote(&quality.to_ascii_lowercase())),
             ("preset", quote(&preset)),
             ("profile", quote(profile)),
-            ("rr", enabled("ray_reconstruction").to_string()),
+            ("rr", false.to_string()),
             ("fg", enabled("frame_generation").to_string()),
             (
                 "frameCap",
@@ -298,7 +305,6 @@ impl Settings {
         );
         let upscaler = match backend {
             dlss::OWN => "off",
-            dlss::DLSS => "dlss",
             dlss::FSR => "fsr",
             dlss::XESS => "xess",
             _ => bail!("unknown upscaler"),

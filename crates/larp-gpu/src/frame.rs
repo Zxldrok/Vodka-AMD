@@ -38,13 +38,6 @@ const SPIN_MARGIN: Duration = Duration::from_micros(1500);
 /// Final spin when reusing a Windows high-resolution timer.
 const TIMER_MARGIN: Duration = Duration::from_micros(600);
 
-fn opt_in(value: Option<&str>) -> bool {
-    value.is_some_and(|s| {
-        let s = s.trim();
-        s == "1" || s.eq_ignore_ascii_case("on") || s.eq_ignore_ascii_case("true") || s.eq_ignore_ascii_case("yes")
-    })
-}
-
 /// Relative due time in negative 100 ns units and a finite timeout in ms.
 /// Never pass a zero (absolute) due time or INFINITE to the OS.
 #[cfg(any(windows, test))]
@@ -539,69 +532,8 @@ struct Plan {
     extra: Duration,
 }
 
-// Only flip-only mode needs a second counter. Hitch reports always keep
-// the entire native wait, also used directly by Reflex in the default mode.
-static FLIP_WAIT_US: AtomicU64 = AtomicU64::new(0);
-
-pub(crate) fn take_paced_us(native_us: u64) -> u64 {
-    CapEvents::current().drain(native_us, &FLIP_WAIT_US)
-}
-
-/// LARP_FRAME_FLIP_CAP_ONLY=trace attributes each nonzero contribution
-/// without changing that total. With 1, only a successful blocking flip
-/// supplies evidence of a cap. Neither mode changes a wait or a token.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CapEvents {
-    All,
-    Trace,
-    FlipOnly,
-}
-
-impl CapEvents {
-    fn parse(value: Option<&str>) -> Self {
-        if opt_in(value) {
-            Self::FlipOnly
-        } else if value.is_some_and(|s| s.trim().eq_ignore_ascii_case("trace")) {
-            Self::Trace
-        } else {
-            Self::All
-        }
-    }
-
-    fn current() -> Self {
-        static MODE: OnceLock<CapEvents> = OnceLock::new();
-        *MODE.get_or_init(|| {
-            let mode = Self::parse(std::env::var("LARP_FRAME_FLIP_CAP_ONLY").ok().as_deref());
-            if mode != Self::All {
-                tracing::info!(?mode, "frame pacing: native cap wait attribution");
-            }
-            mode
-        })
-    }
-
-    fn record(self, kind: u32, plan: &Plan, native_us: u64, hitch: impl FnOnce(u64), flips: &AtomicU64) {
-        hitch(native_us);
-        if self == Self::FlipOnly && self.credit(kind, plan, native_us) != 0 {
-            flips.fetch_add(native_us, Ordering::Relaxed);
-        }
-    }
-
-    fn drain(self, native_us: u64, flips: &AtomicU64) -> u64 {
-        if self == Self::FlipOnly { flips.swap(0, Ordering::Relaxed) } else { native_us }
-    }
-
-    fn credit(self, kind: u32, plan: &Plan, native_us: u64) -> u64 {
-        // A short timeout marks a call as a poll even if it blocked until the flip.
-        if self == Self::FlipOnly && (kind != FLIP || plan.hr != S_OK) {
-            0
-        } else {
-            native_us
-        }
-    }
-}
-
 impl Plan {
-    /// Reflex interprets this as evidence of a native cap. For an extended
+    /// The part of a wait that is the native cap. For an extended
     /// wait, only count blocking before the original deadline. Preemption
     /// can consume that entire wait, and oversleep belongs to the hold.
     fn cap_wait_us(&self, blocked: Duration, late: Duration) -> u64 {
@@ -619,23 +551,13 @@ impl Plan {
         (native, (blocked.as_micros() as u64).saturating_sub(native))
     }
 
-    fn report_cap_wait(&self, kind: u32, blocked: Duration, late: Duration) {
+    fn report_cap_wait(&self, blocked: Duration, late: Duration) {
         let (native_us, adaptive_us) = self.wait_parts_us(blocked, late);
         crate::host::note_hitch_us(crate::host::HITCH_ADAPTIVE_WAIT, adaptive_us);
         if native_us == 0 {
             return;
         }
-        let mode = CapEvents::current();
-        mode.record(kind, self, native_us, |us| crate::host::note_hitch_us(crate::host::HITCH_FRAME_WAIT, us), &FLIP_WAIT_US);
-        if mode == CapEvents::Trace {
-            tracing::info!(
-                kind, poll = self.poll, hr = self.hr, tick = self.tick, frame_before = current(),
-                blocked_us = blocked.as_micros() as u64, late_us = late.as_micros() as u64,
-                extra_us = self.extra.as_micros() as u64, native_us,
-                flip_only_us = CapEvents::FlipOnly.credit(kind, self, native_us),
-                "frame pacing: native cap contribution"
-            );
-        }
+        crate::host::note_hitch_us(crate::host::HITCH_FRAME_WAIT, native_us);
     }
 
     // Keep the arrival/release pair private to this flip. Never wait on
@@ -790,9 +712,6 @@ pub(crate) extern "system" fn wait(
     let (blocked, late) = if planned.is_zero() {
         (Duration::ZERO, Duration::ZERO)
     } else if let Some(deadline) = start.checked_add(target) {
-        if kind != ORIGIN && !poll {
-            crate::reflex::submit_end_before_pace();
-        }
         wait_for_deadline(deadline)
     } else {
         hr = TIMEOUT;
@@ -806,7 +725,7 @@ pub(crate) extern "system" fn wait(
     }
     let wait_us = blocked.as_micros() as u64;
     crate::framewaits::slept(wait_us);
-    plan.report_cap_wait(kind, blocked, late);
+    plan.report_cap_wait(blocked, late);
     #[cfg(feature = "diagnostics")]
     {
         use crate::copystat::{C, add};
@@ -827,7 +746,6 @@ pub(crate) extern "system" fn wait(
         crate::cardmem::pressure_tick(frame);
         mip_limits::frame();
         crate::stall::start();
-        crate::reflex::submit_begin();
         if !token.is_null() {
             // SAFETY: checked non-null; the title passes its token.
             unsafe { token.write(frame) };
@@ -1121,12 +1039,12 @@ mod tests {
     }
 
     #[test]
-    fn adaptive_hold_does_not_count_as_a_native_cap_wait_for_reflex() {
+    fn adaptive_hold_does_not_count_as_a_native_cap_wait() {
         let ms = Duration::from_millis;
         let mut missed = plan(ms(29), ms(10), 0, 0, ms(12), ADAPTIVE).unwrap();
         assert_eq!((missed.hr, missed.planned), (S_OK, Duration::ZERO));
         missed.hold(ms(4), ms(12));
-        // Even a hold above both Reflex cap thresholds, with oversleep, is uncapped.
+        // Even a long hold, with oversleep, is uncapped.
         assert_eq!(missed.planned, ms(4));
         assert_eq!(missed.wait_parts_us(ms(5), ms(1)), (0, 5_000));
         let mut early = plan(ms(7), ms(10), 0, 0, ms(12), ADAPTIVE).unwrap();
@@ -1134,52 +1052,6 @@ mod tests {
         early.hold(ms(8), ms(12));
         // One millisecond of preemption leaves two of the original three to block.
         assert_eq!(early.wait_parts_us(ms(8), ms(1)), (2_000, 6_000));
-    }
-
-    #[test]
-    fn flip_only_cap_attribution_is_independent_of_the_timer_and_pacer() {
-        use CapEvents::*;
-        for value in [None, Some("0"), Some("off"), Some(""), Some("unknown")] {
-            assert_eq!(CapEvents::parse(value), All);
-        }
-        assert_eq!(CapEvents::parse(Some("Trace ")), Trace);
-        assert_eq!(CapEvents::parse(Some("1")), FlipOnly);
-        let ms = Duration::from_millis;
-        for policy in [PACED, ADAPTIVE] {
-            let native = plan(ms(7), ms(10), 0, 0, ms(10), policy).unwrap();
-            let poll = plan(ms(7), ms(10), 0, 0, ms(3), policy).unwrap();
-            let timeout = plan(ms(1), ms(10), 0, 2, ms(10), policy).unwrap();
-            assert_eq!((native.hr, native.poll), (S_OK, false));
-            assert_eq!((poll.hr, poll.poll), (S_OK, true));
-            assert_eq!((timeout.hr, timeout.poll), (TIMEOUT, false));
-            for p in [&native, &poll, &timeout] {
-                let us = p.cap_wait_us(p.planned, Duration::ZERO);
-                assert!(us >= 2_000);
-                for kind in [ORIGIN, 1, FLIP, 3, u32::MAX] {
-                    assert_eq!(All.credit(kind, p, us), us);
-                    assert_eq!(Trace.credit(kind, p, us), us);
-                    let expected = if kind == FLIP && p.hr == S_OK { us } else { 0 };
-                    assert_eq!(FlipOnly.credit(kind, p, us), expected);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn short_timeout_flip_counts_for_reflex_without_filtering_hitch_waits() {
-        let ms = Duration::from_millis;
-        let p = plan(ms(30), ms(33), 0, 0, ms(5), PACED).unwrap();
-        assert_eq!((p.poll, p.hr, p.planned), (true, S_OK, ms(3)));
-        for mode in [CapEvents::All, CapEvents::Trace, CapEvents::FlipOnly] {
-            let flips = AtomicU64::new(0);
-            let mut hitch = 0;
-            for kind in [ORIGIN, FLIP] {
-                mode.record(kind, &p, p.cap_wait_us(p.planned, Duration::ZERO), |us| hitch += us, &flips);
-            }
-            assert_eq!(hitch, 6_000);
-            assert_eq!(mode.drain(hitch, &flips), if mode == CapEvents::FlipOnly { 3_000 } else { 6_000 });
-            assert_eq!(mode.drain(0, &flips), 0);
-        }
     }
 
     #[test]
@@ -1192,9 +1064,7 @@ mod tests {
         assert_eq!((p.planned, p.extra), (us(20_000), us(17_000)));
         for (blocked, late, native) in [(20_500, 500, 3_000), (19_400, 400, 2_000), (16_000, 0, 0)] {
             let measured = p.cap_wait_us(us(blocked), us(late));
-            for mode in [CapEvents::All, CapEvents::Trace, CapEvents::FlipOnly] {
-                assert_eq!(mode.credit(FLIP, &p, measured), native);
-            }
+            assert_eq!(measured, native);
         }
     }
 
@@ -1298,16 +1168,6 @@ mod tests {
             ["LARP_FRAME_WAITABLE_TIMER"],
             || [waitable::enabled()],
         );
-    }
-
-    #[test]
-    fn flip_cap_only_requires_explicit_opt_in() {
-        for value in [None, Some(""), Some("0"), Some("off"), Some("2"), Some("invalid")] {
-            assert!(!opt_in(value));
-        }
-        for value in ["1", " ON ", "TrUe", "yes"] {
-            assert!(opt_in(Some(value)));
-        }
     }
 
     #[test]
