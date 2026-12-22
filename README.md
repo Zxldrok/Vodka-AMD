@@ -1,6 +1,6 @@
 # VODKA AMD
 
-**An unofficial version of [VODKA](https://github.com/skuza-oss/vodka) made only for AMD Radeon cards.**
+**An unofficial version of [VODKA]([https://github.com/skuza-oss/vodka](https://git.gtahub.st/skuza/vodka)) made only for AMD Radeon cards.**
 **Une version non officielle de VODKA, faite uniquement pour les cartes AMD Radeon.**
 
 > [!IMPORTANT]
