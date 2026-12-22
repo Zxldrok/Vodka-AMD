@@ -130,6 +130,6 @@ if ($Publication) {
         }
     } finally { $archive.Dispose() }
     $somme = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$somme  vodka-amd-win64.zip" | Set-Content (Join-Path $dist 'SHA256SUMS.txt')
+    "$somme  vodka-amd-win64.zip`n" | Set-Content -NoNewline (Join-Path $dist 'SHA256SUMS.txt')
     Write-Host "Publication : $zip"
 }
