@@ -775,6 +775,94 @@ mod count {
     }
 }
 
+/// `LARP_AUDIO_TIMING=1`: whether the title's mixer found a voice empty while
+/// it still had input to decode, which is heard, and how late the decoder ran.
+mod late {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    use std::time::Duration;
+
+    use super::Context;
+    pub(super) use crate::modules::apu::workers::timing_enabled as enabled;
+
+    static READS: AtomicU64 = AtomicU64::new(0);
+    static EMPTY: AtomicU64 = AtomicU64::new(0);
+    static PASS_US: AtomicU64 = AtomicU64::new(0);
+    static REST_US: AtomicU64 = AtomicU64::new(0);
+    static BAD_FRAMES: AtomicU64 = AtomicU64::new(0);
+    const REPORTS: usize = 240;
+
+    /// Whether a read that moved on left the ring empty with input still
+    /// valid. A voice whose input ended empties its ring as it should.
+    pub(super) fn left_empty(context: Context, read: u32) -> bool {
+        let word = context.get(0);
+        let size = (word >> 22) & 31;
+        size != 0 && (word >> 20) & 3 != 0 && context.field(1, 31, 1) != 0 && (word >> 27) % size == read
+    }
+
+    pub(super) fn read(context: Context, blocks: u32, read: u32) {
+        if blocks != 0 {
+            READS.fetch_add(1, Relaxed);
+            EMPTY.fetch_add(u64::from(left_empty(context, read)), Relaxed);
+        }
+    }
+
+    pub(super) fn pass(took: Duration) {
+        PASS_US.fetch_max(took.as_micros() as u64, Relaxed);
+    }
+
+    pub(super) fn rest(took: Duration) {
+        REST_US.fetch_max(took.as_micros() as u64, Relaxed);
+    }
+
+    pub(super) fn bad_frame() {
+        BAD_FRAMES.fetch_add(1, Relaxed);
+    }
+
+    /// Logs from a thread of its own, away from the decoders.
+    pub(super) fn report() {
+        let started = std::thread::Builder::new().name("larp-xma-timing".into()).spawn(|| {
+            for _ in 0..REPORTS {
+                std::thread::sleep(Duration::from_secs(5));
+                let [reads, empty, pass, rest, bad] =
+                    [&READS, &EMPTY, &PASS_US, &REST_US, &BAD_FRAMES].map(|n| n.swap(0, Relaxed));
+                if reads != 0 {
+                    tracing::info!(
+                        reads,
+                        left_empty = empty,
+                        max_pass_us = pass,
+                        max_rest_us = rest,
+                        bad_frames = bad,
+                        "audio: XMA timing since last report (rest asked: 2000 us)"
+                    );
+                }
+            }
+        });
+        if let Err(error) = started {
+            tracing::warn!(%error, "audio: XMA timing reporter unavailable");
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn only_an_empty_ring_with_input_left_counts() {
+            let mut words = [0; 16];
+            let context = Context(words.as_mut_ptr());
+            context.set_field(0, 22, 5, 4);
+            context.set_field(0, 27, 5, 2);
+            context.set_field(1, 31, 1, 1);
+            assert!(!left_empty(context, 2), "the input ended");
+            context.set_field(0, 20, 2, 1);
+            assert!(left_empty(context, 2));
+            assert!(!left_empty(context, 1), "a block is left");
+            context.set_field(1, 31, 1, 0);
+            assert!(!left_empty(context, 2), "the ring is full");
+        }
+    }
+}
+
 /// Written only when the context arrays are allocated or released.
 static XMA: RwLock<Xma> = RwLock::new(Xma::EMPTY);
 
@@ -930,6 +1018,9 @@ impl Xma {
         taken.partial_takes += u32::from(blocks < size);
         #[cfg(feature = "diagnostics")]
         count::record_read(context, blocks, read);
+        if late::enabled() {
+            late::read(context, blocks, read);
+        }
         drop(taken);
         wake_decoder_slot(index);
     }
@@ -977,6 +1068,9 @@ impl Xma {
             first = false;
         }
         let took = start.elapsed();
+        if active > 0 && late::enabled() {
+            late::pass(took);
+        }
         if took.as_millis() >= 4 {
             tracing::debug!(active, ms = took.as_millis(), "XMA decoding: a slow pass");
         }
@@ -1232,6 +1326,9 @@ fn decode(context: Context, voice: &mut Voice, tuning: &Tuning) -> bool {
     voice.trace.frames += 1;
     if let Err(e) = decoder.decode(&voice.encoded, frame.bits, pcm) {
         voice.trace.bad_frames += 1;
+        if late::enabled() {
+            late::bad_frame();
+        }
         if voice.trace.bad_frames <= 2 {
             tracing::debug!(
                 at,
@@ -1280,6 +1377,9 @@ static DECODERS: OnceLock<Vec<std::thread::Thread>> = OnceLock::new();
 /// context. An unpark token also covers notifications that arrive before park.
 fn wake_decoder_slot(index: u32) {
     let threads = DECODERS.get_or_init(|| {
+        if late::enabled() {
+            late::report();
+        }
         let mut threads = Vec::with_capacity(XMA_WORKERS);
         for attempt in 0..XMA_WORKERS {
             // Number successful starts consecutively so a single worker owns
@@ -1304,15 +1404,23 @@ fn wake_decoder_slot(index: u32) {
                     let mut busy = Vec::new();
                     loop {
                         let active = xma().pump_partition(&mut busy, worker, workers);
+                        let timed = active > 0 && late::enabled();
+                        #[cfg(not(feature = "diagnostics"))]
+                        let rested = timed.then(Instant::now);
                         #[cfg(feature = "diagnostics")]
-                        let rested = Instant::now();
+                        let rested = Some(Instant::now());
                         // A 256-byte output block lasts 2.7 ms at 48 kHz mono.
                         // Even an enable between the scan and park leaves a
                         // token: the bit is published before the owner's unpark.
                         let rest_ms = if active == 0 { 20 } else { 2 };
                         std::thread::park_timeout(Duration::from_millis(rest_ms));
+                        if timed && let Some(rested) = rested {
+                            late::rest(rested.elapsed());
+                        }
                         #[cfg(feature = "diagnostics")]
-                        if active > 0 {
+                        if let Some(rested) = rested
+                            && active > 0
+                        {
                             count::REST_US.fetch_max(rested.elapsed().as_micros() as u64, Ordering::Relaxed);
                         }
                     }

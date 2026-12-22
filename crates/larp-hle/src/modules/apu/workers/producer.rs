@@ -16,7 +16,14 @@ pub(super) struct Sleeps {
     over_one_ms: u64,
     over_block: u64,
     worst: Option<(Duration, u32, u32)>,
+    /// The longest time between two submissions, and how many took over
+    /// [`LONG_GAP`]: the producer itself was held up, whatever held it.
+    max_gap: Duration,
+    long_gaps: u64,
 }
+
+// Two 256-sample periods at 48 kHz.
+const LONG_GAP: Duration = Duration::from_micros(10_667);
 
 impl Sleeps {
     fn record(&mut self, place: usize, ms: u32, actual: Duration) {
@@ -39,6 +46,8 @@ impl Sleeps {
             late_ge_1ms = self.over_one_ms,
             elapsed_ge_block = self.over_block,
             worst_excess_us = excess.as_micros() as u64,
+            max_gap_us = self.max_gap.as_micros() as u64,
+            gap_ge_2_blocks = self.long_gaps,
             requested_ms = requested,
             site = format_args!("+0x{site:x}"),
             "audio: short title sleeps on a recent queue producer"
@@ -69,6 +78,9 @@ impl Producer {
     }
 
     fn submit(&mut self, now: Instant) -> Option<Sleeps> {
+        let gap = now.saturating_duration_since(self.last);
+        self.sleeps.max_gap = self.sleeps.max_gap.max(gap);
+        self.sleeps.long_gaps += u64::from(gap >= LONG_GAP);
         self.last = now;
         let elapsed = now.duration_since(self.since);
         if elapsed < INTERVAL || self.reports >= REPORTS_PER_WORKER {
@@ -133,6 +145,19 @@ mod tests {
         assert_eq!((s.calls, s.over_one_ms, s.over_block), (5, 2, 2));
         assert_eq!(s.worst, Some((Duration::from_millis(4), 4, 4)));
         assert_eq!(producer.submit(now + 2 * INTERVAL).unwrap().calls, 0);
+    }
+
+    #[test]
+    fn gaps_between_submissions_are_measured_and_start_over_with_each_report() {
+        let now = Instant::now();
+        let mut producer = Producer::new(now);
+        for ms in [5, 10, 30, 41] {
+            assert!(producer.submit(now + Duration::from_millis(ms)).is_none());
+        }
+        assert_eq!((producer.sleeps.max_gap, producer.sleeps.long_gaps), (Duration::from_millis(20), 2));
+        producer.last = now + INTERVAL;
+        assert_eq!(producer.submit(now + INTERVAL).unwrap().long_gaps, 2);
+        assert_eq!(producer.sleeps.max_gap, Duration::ZERO);
     }
 
     #[test]
